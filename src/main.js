@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Net } from './net.js';
 
 const $ = id => document.getElementById(id);
-const GAP = 17, XMAX = 17, ROW = 3, LINE = 4, THICK = .18, HOLE = .3;
+const GAP = 17, XMAX = 17, ROW = 3, LINE = 4, THICK = .18, HIDE = 5, HOLE = .3;
 const NESTS = [0], EYE = 1.55, SHOOT_D = .4;
 const SPEED = [1.5, .8, .4], FOVS = [48, 14, 6.5];
 const DMG = { head: 60, torso: 35, leg: 20, arm: 15 };
@@ -205,14 +205,14 @@ const shooter = () => (G.n + G.first) % 2;
 function startTurn(n) {
   if (!G || G.over || n <= G.n) return;
   G.n = n; const s = shooter(), p = G.P[s], q = G.P[1 - s], base = Math.min(4, (n >> 1) + 1);
-  G.shots = base + p.ammo; p.ammo = 0; G.t = 25 + G.shots * 8; G.pre = 3; G.cool = 0; G.endIn = -1;
+  G.shots = base + p.ammo; p.ammo = 0; G.t = 25 + G.shots * 8; G.pre = HIDE; G.cool = 0; G.endIn = -1;
   p.ay = p.ap = 0; p.nest = 0; p.nx = 0; p.net = q.net = null; p.moving = q.moving = false;
   joy.x = joy.y = 0; look.y = 0; look.h = 4.3; moveKnob(); setItems(1 - s, []); G.bot = { t: 0, tx: null };
   if (owns(1 - s)) { const l = spawnItems(1 - s); setItems(1 - s, l); send({ t: 'items', n, l }); }
   const mine = s === me; zoom = 1; setZoom(1);
   $('shootUI').hidden = !mine; $('defUI').hidden = mine; stanceUI();
   $('role').textContent = mine ? 'Вы стреляете' : 'Прячьтесь';
-  say(mine ? 'Ваш выстрел. Патронов: ' + G.shots : 'Прячьтесь! Выстрелов у соперника: ' + G.shots, 2.8);
+  say(mine ? 'Соперник прячется. Ваших патронов: ' + G.shots : 'Прячьтесь! ' + HIDE + ' секунд вас не видно', HIDE - .5);
   $('scope').hidden = $('dot').hidden = true;
 }
 function endTurn() { const n = G.n; send({ t: 'end', n }); startTurn(n + 1); }
@@ -302,16 +302,16 @@ function pick(i) {
 /* ---------- движение ---------- */
 function moveDef(side, jx, dt) {
   const p = G.P[side]; p.moving = Math.abs(jx) > .2; if (!p.moving) return;
-  p.x = clamp(p.x + clamp(jx, -1, 1) * SPEED[p.stance] * dt, -XMAX, XMAX);
+  p.x = clamp(p.x + clamp(jx, -1, 1) * SPEED[p.stance] * (G.pre > 0 ? 2 : 1) * dt, -XMAX, XMAX);
   const ty = Math.atan2(jx, 0), df = Math.atan2(Math.sin(ty - p.yaw), Math.cos(ty - p.yaw)); p.yaw += df * Math.min(1, dt * 6);
-  items.forEach((it, i) => { if (!it.gone && it.side === side && Math.hypot(it.x - p.x, it.d - p.d) < .75) { pick(i); send({ t: 'pick', n: G.n, i }); } });
+  if (G.pre <= 0) items.forEach((it, i) => { if (!it.gone && it.side === side && Math.hypot(it.x - p.x, it.d - p.d) < .75) { pick(i); send({ t: 'pick', n: G.n, i }); } });
 }
 
 /* ---------- бот ---------- */
 function botDefend(s, dt) {
   const p = G.P[s], b = G.bot; b.t -= dt;
   if (b.tx == null || b.t <= 0) {
-    const it = items.filter(i => !i.gone && i.side === s)[0];
+    const it = G.pre <= 0 && items.filter(i => !i.gone && i.side === s)[0];
     if (it && Math.random() < .55) { b.tx = it.x; b.st = Math.random() < .5 ? 1 : 0; b.t = 14; }
     else { const c = walls[s].filter(w => Math.abs(w.x - p.x) < 11), w = c[Math.floor(Math.random() * c.length)]; b.tx = w.x + (Math.random() - .5) * w.w * .7; b.st = w.k; b.t = 7 + Math.random() * 6; }
   }
@@ -346,11 +346,11 @@ function step(dt) {
   if (!G) { men.forEach(m => m.root.visible = false); beam.visible = spot.visible = glint.visible = false; return; }
   const s = shooter(), def = 1 - s, S = G.P[s], D = G.P[def];
   if (!G.over) {
-    if (G.pre > 0) { G.pre -= dt; if (G.pre <= 0 && s === me) setZoom(zoom); }
+    if (def === me) { let x = joy.x, y = joy.y; if (keys.a || keys.arrowleft) x = -1; if (keys.d || keys.arrowright) x = 1; if (keys.w || keys.arrowup) y = -1; if (keys.s || keys.arrowdown) y = 1; moveDef(me, x * Math.cos(look.y) - y * Math.sin(look.y), dt); }
+    else if (bot) botDefend(def, dt);
+    if (G.pre > 0) { G.pre -= dt; if (G.pre <= 0) { if (s === me) setZoom(zoom); say(s === me ? 'Огонь!' : 'Вас видно!', 1.2); } }
     else {
       if (G.endIn < 0) G.t -= dt; G.cool -= dt;
-      if (def === me) { let x = joy.x, y = joy.y; if (keys.a || keys.arrowleft) x = -1; if (keys.d || keys.arrowright) x = 1; if (keys.w || keys.arrowup) y = -1; if (keys.s || keys.arrowdown) y = 1; moveDef(me, x * Math.cos(look.y) - y * Math.sin(look.y), dt); }
-      else if (bot) botDefend(def, dt);
       if (bot && s !== me) botShoot(s, dt);
       if (G.endIn >= 0) G.endIn = Math.max(0, G.endIn - dt);
       const done = G.endIn === 0 || G.endIn < 0 && G.t <= 0;
@@ -363,12 +363,12 @@ function step(dt) {
     const p = G.P[i];
     if (!owns(i) && p.net) { const k = 1 - Math.exp(-dt * 10), q = p.net; p.x += (q.x - p.x) * k; p.d += (q.d - p.d) * k; p.yaw += Math.atan2(Math.sin(q.yaw - p.yaw), Math.cos(q.yaw - p.yaw)) * k; p.ay += (q.ay - p.ay) * k * .6; p.ap += (q.ap - p.ap) * k * .6; p.stance = q.stance; p.moving = q.moving; p.nest = q.nest; }
     const tx = NESTS[p.nest], dx = tx - p.nx; p.nx += clamp(dx, -9 * dt, 9 * dt);
-    const sh = i === shooter() && !(G.over && G.loser === i), m = men[i]; m.root.visible = !(sh && i === me);
+    const sh = i === shooter() && !(G.over && G.loser === i), m = men[i]; m.root.visible = !(sh && i === me) && !(!sh && i !== me && G.pre > 0 && !G.over);
     if (sh) { m.root.position.copy(toWorld(i, p.nx, 0, SHOOT_D + .3)); m.root.rotation.y = Math.PI - p.ay + (i ? Math.PI : 0); }
     else { m.root.position.copy(toWorld(i, p.x, 0, p.d)); m.root.rotation.y = p.yaw + (i ? Math.PI : 0); }
     poseMan(m, p, sh, dt);
   }
-  items.forEach(i => { i.g.rotation.y += dt * 2; i.g.position.y = .45 + Math.sin(clock * 3 + i.x) * .06; });
+  items.forEach(i => { i.g.visible = G.pre <= 0; i.g.rotation.y += dt * 2; i.g.position.y = .45 + Math.sin(clock * 3 + i.x) * .06; });
   const seeBeam = !G.over && shooter() !== me && G.pre <= 0; beam.visible = spot.visible = glint.visible = seeBeam;
   if (seeBeam) { const p = G.P[shooter()], r = trace(shooter(), p.ay, p.ap), a = toWorld(me, ...r.a), b = toWorld(me, ...(r.c || r.b)); beam.geometry.setFromPoints([a, b]); spot.position.copy(b); glint.position.copy(a); glint.scale.setScalar(1 + Math.sin(clock * 9) * .35); }
   if (!bot && net && (netT += dt) > (net.slow ? .16 : .06)) { netT = 0; const p = G.P[me], r = v => Math.round(v * 1e4) / 1e4; send({ t: 'st', n: G.n, x: r(p.x), d: r(p.d), yaw: r(p.yaw), ay: r(p.ay), ap: r(p.ap), stance: p.stance, moving: p.moving, nest: p.nest, hp: p.hp, armor: p.armor }); }
@@ -485,5 +485,5 @@ $('bShare').onclick = async () => {
 };
 buildWalls(20261227);
 const h = location.hash.slice(1); if (/^\d{5}$/.test(h)) { $('inp').value = h; history.replaceState(null, '', location.pathname + location.search); join(h); }
-if (window.__test) window.__t = { get G() { return G; }, get me() { return me; }, get walls() { return walls; }, get items() { return items; }, fire, clear, eyeOf, setZoom };
+if (window.__test) window.__t = { men, get G() { return G; }, get me() { return me; }, get walls() { return walls; }, get items() { return items; }, fire, clear, eyeOf, setZoom };
 requestAnimationFrame(frame);
