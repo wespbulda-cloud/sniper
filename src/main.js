@@ -3,7 +3,7 @@ import { Net } from './net.js';
 import { Music } from './music.js';
 
 const $ = id => document.getElementById(id);
-const GAP = 17, ROW = 3, LINE = 4.15, THICK = .18, HIDE = 5, HOLE = .3;
+const GAP = 17, ROW = 3, LINE = 4.15, THICK = .18, HIDE = 8, RUSH = 2, HOLE = .3;
 const NESTS = [0], EYE = 1.55, SHOOT_D = .4;
 const FOVS = [48, 14, 6.5];
 const DMG = { head: 60, torso: 35, leg: 20, arm: 15 };
@@ -54,6 +54,7 @@ const ITEM = {
   power: { n: 'Разрывная пуля', t: 'ваш следующий выстрел в 1,5 раза сильнее', say: 'Разрывная пуля' },
   thermal: { n: 'Тепловизор', t: 'в свой ход 3 секунды видите сквозь стены', say: 'Тепловизор на ваш ход' },
   steady: { n: 'Твёрдая рука', t: 'в свой ход прицел не качается', say: 'Твёрдая рука на ваш ход' },
+  rush: { n: 'Спешка', t: 'враг в свою очередь прячется всего 2 секунды', say: 'Врагу на прятки всего 2 секунды' },
   box: { n: 'Сюрприз', t: 'хорошее или плохое, как повезёт', say: 'Сюрприз' },
 };
 const KINDS = Object.keys(ITEM);
@@ -185,15 +186,15 @@ function landscape() {
   }
 }
 const black = new THREE.Color('#04050b'), tmpC = new THREE.Color();
-const chimePhase = () => (G.tau - HIDE) % CHIME.every;
-const isDark = () => !!(M().chimes && G && !G.over && G.pre <= 0 && G.tau > HIDE && chimePhase() >= CHIME.dark);
+const chimePhase = () => (G.tau - G.hide) % CHIME.every;
+const isDark = () => !!(M().chimes && G && !G.over && G.pre <= 0 && G.tau > G.hide && chimePhase() >= CHIME.dark);
 let bellAt = -1;
 function chimes(dt) {
   if (!M().chimes) return;
   for (const [a, b] of blink) { const on = Math.floor(clock * 1.6) % 2; a.visible = !!on; b.visible = !on; }
   const d = isDark(); night += ((d ? (shooter() === me ? 1 : .86) : 0) - night) * Math.min(1, dt * 7); const m = M(), k = 1 - night * .97;
   hemi.intensity = m.hemi[2] * k; sun.intensity = m.sun[1] * k; scene.background.set(m.sky).lerp(black, night * .93); scene.fog.color.set(m.fog).lerp(black, night * .93);
-  if (G && !G.over && G.pre <= 0 && G.tau > HIDE) {
+  if (G && !G.over && G.pre <= 0 && G.tau > G.hide) {
     const q = Math.floor((chimePhase() - CHIME.dark + 1) / .5);
     if (q !== bellAt) { bellAt = q; if (q >= 0 && q <= 2) { tone(392, 388, 1.7, .4); tone(784, 780, 1.1, .16); tone(1080, 1070, .7, .08); if (q === 0) say('Бьют куранты! Сейчас погаснет свет', 1.4); } }
   }
@@ -243,7 +244,7 @@ function makeWall(side, w, r) {
   Object.assign(w, { g, cv, clean, x2: x, tex, m, em, holes: [], K });
 }
 function buildWalls(seed) {
-  for (const l of walls) for (const w of l) { w.g.parent.remove(w.g); w.g.traverse(o => o.geometry && o.geometry.dispose()); w.tex.dispose(); w.m.dispose(); }
+  for (const l of walls) for (const w of l) { w.g.parent.remove(w.g); w.g.traverse(o => o.geometry && o.geometry.dispose()); w.tex.dispose(); w.m.dispose(); if (w.idm) w.idm.dispose(); }
   const r = rng(seed), lay = [], m = M();
   let x = -XMAX + r() * 1.5, k = Math.floor(r() * 3);
   if (m.steps) {
@@ -343,6 +344,7 @@ function itemMesh(k) {
   if (k === 'ghost') { add(new THREE.SphereGeometry(.18, 14, 10), '#eaf3ff', 0, .08, 0); cyl(.18, .22, .24, '#eaf3ff', 0, -.05, 0); for (const x of [-.06, .06]) add(new THREE.SphereGeometry(.035, 8, 6), '#223', x, .1, .16); }
   if (k === 'fix') { add(new THREE.BoxGeometry(.24, .13, .16), '#c0563b', -.13, -.08, 0); add(new THREE.BoxGeometry(.24, .13, .16), '#c0563b', .13, -.08, 0); add(new THREE.BoxGeometry(.24, .13, .16), '#d8734f', 0, .07, 0); }
   if (k === 'decoy') for (const x of [-.12, .12]) { add(new THREE.SphereGeometry(.07, 10, 8), '#ffd23f', x, .2, 0); add(new THREE.BoxGeometry(.15, .26, .08), '#ffd23f', x, 0, 0); }
+  if (k === 'rush') { for (const q of [-1, 1]) { add(new THREE.ConeGeometry(.15, .2, 12), '#ffc23f', 0, q * .1, 0); g.children[g.children.length - 1].rotation.x = q > 0 ? Math.PI : 0; add(new THREE.CylinderGeometry(.18, .18, .04, 12), '#8a5a2b', 0, q * .22, 0); } }
   if (k === 'less') { cyl(.08, .08, .3, '#8b8f96', 0, 0, 0); add(new THREE.ConeGeometry(.08, .16, 10), '#5b5f66', 0, .23, 0); add(new THREE.BoxGeometry(.42, .09, .1), '#e23b30', 0, .04, .08); }
   if (k === 'power') { cyl(.13, .13, .32, '#c8412b', 0, 0, 0); add(new THREE.ConeGeometry(.13, .22, 12), '#ff8a3c', 0, .27, 0); }
   if (k === 'thermal') { for (const x of [-.11, .11]) { cyl(.1, .1, .2, '#33383f', x, 0, 0, Math.PI / 2); cyl(.08, .08, .21, '#ff7a1a', x, 0, .01, Math.PI / 2); } }
@@ -383,7 +385,7 @@ function turnSound(hide) {
   else { tone(330, 330, .22, .25); setTimeout(() => tone(247, 247, .35, .25), 200); }
 }
 // отсчёт: у защитника громкие щелчки, выше и двойные к концу; у стрелка тихие
-function tickSound(n, hide) { if (hide) { const f = [0, 1320, 1180, 1050, 930][n] || 930; tone(f, f, .09, .45); if (n <= 2) setTimeout(() => tone(f, f, .09, .4), 160); } else tone(420, 420, .06, .16); }
+function tickSound(n, hide) { if (hide) { const f = [0, 1320, 1180, 1050, 930, 830][n] || 830; tone(f, f, .09, .45); if (n <= 2) setTimeout(() => tone(f, f, .09, .4), 160); } else tone(420, 420, .06, .16); }
 function goSound(hide) { if (hide) { tone(880, 220, .6, .45); noise(1800, .4, .25); } else { noise(3200, .06, .5, 'bandpass'); setTimeout(() => { noise(2200, .07, .55, 'bandpass'); tone(660, 660, .3, .3); }, 130); } }
 // попадание: стрелку звонкий сигнал (в голову тройной и выше), раненому глухой удар
 function hitSound(mine, head) {
@@ -398,7 +400,7 @@ const owns = s => bot || s === me;
 const send = m => { if (net) net.send(G ? { ...m, s: G.seed } : m); };
 // временные эффекты защитника; next — заготовки на свой ход, act — действуют сейчас
 const calm = () => ({ smokeT: 0, smokeX: 0, ghostT: 0, shoes: false, slowT: 0, forceT: 0, decoy: null, noDecoy: false });
-const newP = () => ({ hp: 100, armor: false, ammo: 0, x: 0, d: LINE, yaw: Math.PI, stance: 0, moving: false, ay: 0, ap: 0, nest: 0, nx: 0, net: null, next: {}, act: {}, ...calm() });
+const newP = () => ({ hp: 100, armor: false, ammo: 0, x: 0, d: LINE, yaw: Math.PI, stance: 0, moving: false, ay: 0, ap: 0, nest: 0, nx: 0, net: null, next: {}, act: {}, rush: false, ...calm() });
 
 function startMatch(seed, map, o) {
   setMap(map); opt = cleanOpt(o);   buildWalls(seed);
@@ -414,7 +416,7 @@ const shooter = () => (G.n + G.first) % 2;
 function startTurn(n) {
   if (!G || G.over || n <= G.n) return;
   G.n = n; const s = shooter(), p = G.P[s], q = G.P[1 - s], base = Math.min(4, (n >> 1) + 1);
-  G.shots = Math.max(1, base + p.ammo); p.ammo = 0; G.t = 25 + G.shots * 8; G.pre = HIDE; G.cool = 0; G.endIn = -1; G.tau = 0; bellAt = -1; moveWalls(0);
+  G.shots = Math.max(1, base + p.ammo); p.ammo = 0; G.t = 25 + G.shots * 8; G.hide = q.rush ? RUSH : HIDE; q.rush = false; G.pre = G.hide; G.cool = 0; G.endIn = -1; G.tau = 0; bellAt = -1; moveWalls(0);
   for (const l of walls) for (const w of l) if (w.gone && n >= w.gone + 3) { w.gone = 0; w.holes = []; wipe(w); w.g.visible = true; }
   p.ay = p.ap = 0; p.nest = 0; p.nx = 0; p.net = q.net = null; p.moving = q.moving = false;
   for (const o of [p, q]) { if (o.forceT > 0) o.stance = o.keep || 0; Object.assign(o, calm()); o.act = {}; } p.act = p.next; p.next = {}; G.heatT = p.act.thermal ? 3 : 0;
@@ -423,7 +425,7 @@ function startTurn(n) {
   const mine = s === me; zoom = 1; setZoom(1); turnSound(!mine); Music.play(mapId, n >> 1);
   $('shootUI').hidden = !mine; $('defUI').hidden = mine; stanceUI();
   $('role').style.color = ''; $('role').textContent = mine ? 'Вы стреляете' : 'Прячьтесь';
-  say(mine ? 'Соперник прячется. Ваших патронов: ' + G.shots : 'Прячьтесь! ' + HIDE + ' секунд вас не видно', HIDE - .5);
+  say(mine ? 'Соперник прячется. Ваших патронов: ' + G.shots : (G.hide === RUSH ? 'Спешка! Всего 2 секунды, прячьтесь!' : 'Прячьтесь! ' + G.hide + ' секунд вас не видно'), G.hide - .4);
   $('scope').hidden = $('dot').hidden = true;
 }
 function endTurn() { const n = G.n; send({ t: 'end', n }); startTurn(n + 1); }
@@ -481,19 +483,29 @@ function trace(s, ay, ap) {
   return { ...r, a: [o.x, o.y, o.d], b: at(t) };
 }
 function sway(t) { return [Math.sin(t * 1.1) * .0011 + Math.sin(t * 2.7) * .0004, Math.sin(t * 1.7 + 1) * .0009]; }
-// какие части тела защитника открыты стрелку: проверяем углы и центр каждой детали
-const NAMES = { head: 'голова', torso: 'корпус', arm: 'рука', leg: 'нога' }, vp = new THREE.Vector3();
-function seenParts() {
-  const def = me, o = eyeOf(G.P[1 - me]), out = new Set(), g = sgn(def); men[def].root.updateMatrixWorld(true);
-  for (const m of men[def].meshes) {
-    const k = m.userData.part; if (out.has(k)) continue; const q = m.geometry.parameters;
-    for (let c = 0; c < 9; c++) {
-      vp.set(c === 8 ? 0 : (c & 1 ? .49 : -.49) * q.width, c === 8 ? 0 : (c & 2 ? .49 : -.49) * q.height, c === 8 ? 0 : (c & 4 ? .49 : -.49) * q.depth).applyMatrix4(m.matrixWorld);
-      const a = vp.x * g - o.x, b = Math.max(.01, vp.y) - o.y, d = vp.z * g - GAP - o.d, L = Math.hypot(a, b, d);
-      if (!traceWalls(def, o, { x: a / L, y: b / L, d: d / L }, L)) { out.add(k); break; }
-    }
-  }
-  return ['head', 'torso', 'arm', 'leg'].filter(k => out.has(k)).map(k => NAMES[k]);
+// Что видит стрелок: рисуем сцену его глазами в маленькую картинку, где каждая часть тела своего цвета, и считаем пиксели
+const NAMES = { head: 'голова', torso: 'корпус', arm: 'рука', leg: 'нога' }, PARTS = Object.keys(NAMES), EYE_PX = 128;
+const eyeCam = new THREE.PerspectiveCamera(4, 1, 1, 80), eyeRT = new THREE.WebGLRenderTarget(EYE_PX, EYE_PX), eyeBuf = new Uint8Array(EYE_PX * EYE_PX * 4);
+const idMat = PARTS.map((k, i) => { const m = new THREE.MeshBasicMaterial({ fog: false }); m.color.setRGB(1, 0, (i + 1) / 5); return m; }), blackMat = new THREE.MeshBasicMaterial({ color: '#000', fog: false });
+function seenCount() {
+  const p = G.P[me], man = men[me], undo = [], swap = (o, m) => { const old = o.material; o.material = m; undo.push(() => o.material = old); }, hide = o => { if (o && o.visible) { o.visible = false; undo.push(() => o.visible = true); } };
+  for (const m of man.meshes) swap(m, idMat[PARTS.indexOf(m.userData.part)]);
+  man.petals.children.forEach(m => swap(m, idMat[0]));
+  for (const w of walls[me]) { if (!w.idm) w.idm = new THREE.MeshBasicMaterial({ color: '#000', map: w.tex, alphaTest: .5, side: THREE.DoubleSide, fog: false }); for (const o of w.g.children) swap(o, o.material === w.m ? w.idm : blackMat); }
+  [man.gun, men[1 - me].root, decoys[0].root, decoys[1].root, smokes[0], smokes[1], beam, spot, glint, snow, ...items.map(i => i.g), ...fx.map(f => f.m)].forEach(hide);
+  const vis = man.root.visible; man.root.visible = true;
+  eyeCam.position.copy(toWorld(1 - me, G.P[1 - me].nx, EYE, SHOOT_D)); eyeCam.lookAt(toWorld(me, p.x, hAt(p.x) + .95, p.d));
+  renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(eyeRT); renderer.render(scene, eyeCam); renderer.readRenderTargetPixels(eyeRT, 0, 0, EYE_PX, EYE_PX, eyeBuf); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = true;
+  man.root.visible = vis; undo.reverse().forEach(f => f());
+  const n = [0, 0, 0, 0]; for (let i = 0; i < eyeBuf.length; i += 4) if (eyeBuf[i] > 250 && eyeBuf[i + 1] === 0) { const k = Math.round(eyeBuf[i + 2] / 51) - 1; if (k >= 0 && k < 4 && Math.abs(eyeBuf[i + 2] - (k + 1) * 51) < 4) n[k]++; }
+  return n;
+}
+// один пиксель примерно 2 на 2 см; меньше 6 пикселей стрелок не заметит
+let seenLast = [], seenAt = 0;
+function seenParts(force) {
+  if (!renderer.readRenderTargetPixels) return [];
+  if (!force && performance.now() - seenAt < 180) return seenLast.slice(); seenAt = performance.now();
+  const n = seenCount(); return (seenLast = PARTS.filter((k, i) => n[i] >= 6).map(k => NAMES[k])).slice();
 }
 let recoil = 0, clock = 0;
 function fire(s) {
@@ -541,6 +553,7 @@ function pick(i, box) {
   if (k === 'ammo') p.ammo++; if (k === 'med') p.hp = Math.min(100, p.hp + 20); if (k === 'armor') p.armor = true;
   if (k === 'power' || k === 'thermal' || k === 'steady') p.next[k] = true;
   if (k === 'fix') repair(side, box);
+  if (k === 'rush') { G.P[1 - side].rush = true; if (side !== me) { say('Спешка! Прятаться будете 2 секунды', 2); tone(500, 160, .4, .25); } }
   if (k === 'less') {
     // патрон исчезает сразу, даже последний: тогда ход стрелка заканчивается
     if (G.shots > 0 && --G.shots < 1) G.endIn = 2.4;
@@ -630,7 +643,7 @@ function step(dt) {
     if (def === me) { let x = joy.x, y = joy.y; if (keys.a || keys.arrowleft) x = -1; if (keys.d || keys.arrowright) x = 1; if (keys.w || keys.arrowup) y = -1; if (keys.s || keys.arrowdown) y = 1; moveDef(me, x * Math.cos(look.y) - y * Math.sin(look.y), dt); }
     else if (bot) botDefend(def, dt);
     if (G.pre <= 0) { tickFx(def, dt); G.heatT -= dt; }
-    if (G.pre > 0) { const was = Math.ceil(G.pre); G.pre -= dt; const nw = Math.ceil(G.pre); if (nw < was && nw > 0) tickSound(nw, def === me); if (G.pre <= 0) { goSound(def === me); if (s === me) setZoom(zoom); say(s === me ? 'Огонь!' : 'Вас видно!', 1.2); } }
+    if (G.pre > 0) { const was = Math.ceil(G.pre); G.pre -= dt; const nw = Math.ceil(G.pre); if (nw < was && nw > 0 && nw < 6) tickSound(nw, def === me); if (G.pre <= 0) { goSound(def === me); if (s === me) setZoom(zoom); say(s === me ? 'Огонь!' : 'Вас видно!', 1.2); } }
     else {
       if (G.endIn < 0) G.t -= dt; G.cool -= dt;
       if (bot && s !== me) botShoot(s, dt);
@@ -660,13 +673,13 @@ function step(dt) {
   items.forEach(i => { i.g.visible = G.pre <= 0; i.g.rotation.y += dt * 2; i.g.position.y = .45 + hAt(i.x) + Math.sin(clock * 3 + i.x) * .06; });
   const seeBeam = !G.over && shooter() !== me && G.pre <= 0; glint.visible = seeBeam; beam.visible = spot.visible = seeBeam && opt.laser;
   if (seeBeam) { const p = G.P[shooter()], r = trace(shooter(), p.ay, p.ap), a = toWorld(me, ...r.a), b = toWorld(me, ...(r.c || r.b)); beam.geometry.setFromPoints([a, b]); spot.position.copy(b); glint.position.copy(a); glint.scale.setScalar(1 + Math.sin(clock * 9) * .35); }
-  if (!bot && net && (netT += dt) > (net.slow ? .16 : .06)) { netT = 0; const p = G.P[me], r = v => Math.round(v * 1e4) / 1e4; send({ t: 'st', n: G.n, x: r(p.x), d: r(p.d), yaw: r(p.yaw), ay: r(p.ay), ap: r(p.ap), stance: p.stance, tau: r(G.tau), moving: p.moving, nest: p.nest, hp: p.hp, armor: p.armor, sh: G.shots, gh: p.ghostT > 0, sm: p.smokeT > 0 ? r(p.smokeX) : null, dc: p.decoy ? [r(p.decoy.x), r(p.decoy.yaw), p.decoy.stance] : null }); }
+  if (!bot && net && (netT += dt) > (net.slow ? .16 : .06)) { netT = 0; const p = G.P[me], r = v => Math.round(v * 1e4) / 1e4; send({ t: 'st', n: G.n, x: r(p.x), d: r(p.d), yaw: r(p.yaw), ay: r(p.ay), ap: r(p.ap), stance: p.stance, tau: r(G.tau), moving: p.moving, nest: p.nest, hp: p.hp, armor: p.armor, sh: G.shots, rs: G.P[1 - me].rush, gh: p.ghostT > 0, sm: p.smokeT > 0 ? r(p.smokeX) : null, dc: p.decoy ? [r(p.decoy.x), r(p.decoy.yaw), p.decoy.stance] : null }); }
   if ((hudT += dt) > .1) { hudT = 0; hud(); }
 }
 function hud() {
   const A = G.P[me], B = G.P[1 - me];
   for (const [id, p] of [['hpMe', A], ['hpEn', B]]) { $(id).style.width = p.hp + '%'; $(id).style.background = p.hp > 55 ? '#7fc97a' : p.hp > 25 ? '#f0b13f' : '#e2492f'; }
-  const x = p => p.hp + (p.ammo ? ' · патроны +' + p.ammo : '') + (p.armor ? ' · броня' : '') + ['power', 'thermal', 'steady'].filter(k => p.next[k] || p.act[k]).map(k => ' · ' + ITEM[k].n.toLowerCase()).join('') + (p.shoes ? ' · кроссовки' : '');
+  const x = p => p.hp + (p.ammo ? ' · патроны +' + p.ammo : '') + (p.armor ? ' · броня' : '') + ['power', 'thermal', 'steady'].filter(k => p.next[k] || p.act[k]).map(k => ' · ' + ITEM[k].n.toLowerCase()).join('') + (p.shoes ? ' · кроссовки' : '') + (p.rush ? ' · спешка' : '');
   $('exMe').textContent = x(A); $('exEn').textContent = x(B);
   $('time').textContent = G.pre > 0 ? Math.ceil(G.pre) : Math.max(0, Math.ceil(G.t));
   $('rnd').textContent = 'Раунд ' + ((G.n >> 1) + 1) + ' · выстрелов: ' + G.shots;
@@ -745,7 +758,7 @@ function rx(m) {
   if (!G || m.s !== G.seed) return; const en = 1 - me, P = G.P[en];
   if (m.t === 'st') {
     if (m.n > G.n) startTurn(m.n);
-    if (m.n === G.n) { P.net = m; P.hp = clamp(+m.hp || 0, 0, 100); P.armor = !!m.armor; P.ghostT = m.gh ? 1 : 0; P.smokeT = typeof m.sm === 'number' ? 1 : 0; P.smokeX = +m.sm || 0; if (!Array.isArray(m.dc) || P.noDecoy) P.decoy = null; else if (!P.decoy) P.decoy = { x: +m.dc[0] || 0, yaw: +m.dc[1] || 0, stance: POSES[m.dc[2]] ? m.dc[2] : 0 }; else P.decoy.to = m.dc; if (en === shooter()) { if (m.sh >= 0 && m.sh !== G.shots && Date.now() - lastPick > 700) { G.shots = m.sh | 0; if (G.shots > 0) G.endIn = -1; } } if (en === shooter() && Math.abs(m.tau - G.tau) > .25) G.tau = +m.tau || 0; if (P.hp <= 0) finish(en); }
+    if (m.n === G.n) { P.net = m; P.hp = clamp(+m.hp || 0, 0, 100); P.armor = !!m.armor; if (m.rs && en !== shooter()) G.P[me].rush = true; P.ghostT = m.gh ? 1 : 0; P.smokeT = typeof m.sm === 'number' ? 1 : 0; P.smokeX = +m.sm || 0; if (!Array.isArray(m.dc) || P.noDecoy) P.decoy = null; else if (!P.decoy) P.decoy = { x: +m.dc[0] || 0, yaw: +m.dc[1] || 0, stance: POSES[m.dc[2]] ? m.dc[2] : 0 }; else P.decoy.to = m.dc; if (en === shooter()) { if (m.sh >= 0 && m.sh !== G.shots && Date.now() - lastPick > 700) { G.shots = m.sh | 0; if (G.shots > 0) G.endIn = -1; } } if (en === shooter() && Math.abs(m.tau - G.tau) > .25) G.tau = +m.tau || 0; if (P.hp <= 0) finish(en); }
   }
   if (m.t === 'items' && Array.isArray(m.l)) { if (m.n > G.n) startTurn(m.n); if (m.n === G.n && shooter() === me && !items.length) setItems(en, m.l.filter(i => ITEM[i.k])); }
   if (m.t === 'pick' && m.n === G.n && items[m.i] && !items[m.i].gone) { const hp = P.hp; pick(m.i, m.b); P.hp = hp; }
@@ -767,11 +780,11 @@ setInterval(() => {
 }, 1500);
 let choice = 1; try { const v = parseInt(localStorage.getItem('sniper-map')); if (MAPS[v]) choice = v; } catch (e) { }
 $('maps').innerHTML = MAPS.map((m, i) => `<button data-m="${i}" style="--a:${m.sky};--b:${m.ground};--c:${m.wall[0]}"><i></i><b>${m.name}</b><span>${m.level}${m.note ? ', ' + m.note : ''}</span></button>`).join('');
-let want = cleanOpt(); try { const o = JSON.parse(localStorage.getItem('sniper-opt')); if (o && Array.isArray(o.kinds) && !(o.v >= 13)) o.kinds.push('less'); want = cleanOpt(o); } catch (e) { }
+let want = cleanOpt(); try { const o = JSON.parse(localStorage.getItem('sniper-opt')); if (o && Array.isArray(o.kinds)) { if (!(o.v >= 13)) o.kinds.push('less'); if (!(o.v >= 16)) o.kinds.push('rush'); } want = cleanOpt(o); } catch (e) { }
 function showOpt() { document.querySelectorAll('.seg [data-k]').forEach(b => { const on = String(want[b.dataset.k]) === b.dataset.v; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); }); }
-document.querySelectorAll('.seg [data-k]').forEach(b => b.onclick = () => { want = cleanOpt({ ...want, [b.dataset.k]: b.dataset.k === 'laser' ? b.dataset.v === 'true' : +b.dataset.v }); showOpt(); try { localStorage.setItem('sniper-opt', JSON.stringify({ ...want, v: 13 })); } catch (e) { } });
+document.querySelectorAll('.seg [data-k]').forEach(b => b.onclick = () => { want = cleanOpt({ ...want, [b.dataset.k]: b.dataset.k === 'laser' ? b.dataset.v === 'true' : +b.dataset.v }); showOpt(); try { localStorage.setItem('sniper-opt', JSON.stringify({ ...want, v: 16 })); } catch (e) { } });
 $('kinds').innerHTML = KINDS.map(k => `<label><input type="checkbox" value="${k}"><span><b>${ITEM[k].n}</b>${ITEM[k].t}</span></label>`).join('');
-function setKinds(l) { want = cleanOpt({ ...want, kinds: l }); showKinds(); try { localStorage.setItem('sniper-opt', JSON.stringify({ ...want, v: 13 })); } catch (e) { } }
+function setKinds(l) { want = cleanOpt({ ...want, kinds: l }); showKinds(); try { localStorage.setItem('sniper-opt', JSON.stringify({ ...want, v: 16 })); } catch (e) { } }
 function showKinds() { document.querySelectorAll('#kinds input').forEach(c => c.checked = want.kinds.includes(c.value)); $('kn').textContent = want.kinds.length + ' из ' + KINDS.length; }
 $('kinds').onchange = () => setKinds([...document.querySelectorAll('#kinds input:checked')].map(c => c.value));
 $('kAll').onclick = () => setKinds(KINDS); $('kNone').onclick = () => setKinds([]);
@@ -800,5 +813,5 @@ $('bShare').onclick = async () => {
 };
 pickMap(choice);
 const h = location.hash.slice(1); if (/^\d{5}$/.test(h)) { $('inp').value = h; history.replaceState(null, '', location.pathname + location.search); join(h); }
-if (window.__test) window.__t = { Music, get ac() { return ac; }, punch, hAt, isDark, get night() { return night; }, chooseHoles, get opt() { return opt; }, pick, decoys, smokes, setItems, beam, spot, spawnItems, stepOnly: step, get map() { return mapId; }, men, seenParts, trace, get G() { return G; }, get me() { return me; }, get walls() { return walls; }, get items() { return items; }, fire, clear, eyeOf, setZoom };
+if (window.__test) window.__t = { Music, get ac() { return ac; }, punch, hAt, isDark, get night() { return night; }, chooseHoles, get opt() { return opt; }, pick, decoys, smokes, setItems, beam, spot, spawnItems, stepOnly: step, get map() { return mapId; }, men, seenParts, seenCount, trace, get G() { return G; }, get me() { return me; }, get walls() { return walls; }, get items() { return items; }, fire, clear, eyeOf, setZoom };
 requestAnimationFrame(frame);
