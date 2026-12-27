@@ -400,13 +400,17 @@ document.querySelectorAll('#zoom .btn').forEach(b => b.onpointerdown = () => set
 document.querySelectorAll('#st .btn').forEach(b => b.onpointerdown = () => { if (G && !G.over) { G.P[me].stance = +b.dataset.s; stanceUI(); } });
 $('fire').onpointerdown = e => { e.preventDefault(); audio(); fire(me); };
 let drag = null;
-$('c').onpointerdown = e => { if (!drag) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { $('c').setPointerCapture(e.pointerId); } catch (_) { } } };
+$('c').onpointerdown = e => { if (!drag) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, v: 0 }; try { $('c').setPointerCapture(e.pointerId); } catch (_) { } } };
 $('c').onpointermove = e => {
   if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
   if (!G || G.over) return;
   if (shooter() !== me) { look.y += dx * 3.4 / Math.max(W, 600); look.h = clamp(look.h + dy * .012, 1.2, 8); return; }
   if (G.pre > 0) return;
-  const k = FOVS[zoom] * Math.PI / 180 / H * [1, .8, .8][zoom], p = G.P[me]; p.ay = clamp(p.ay + dx * k, -.95, .95); p.ap = clamp(p.ap - dy * k, -.35, .3);
+  // скорость пальца в высотах экрана за секунду: медленно = точно, быстро = прицел догоняет
+  const ms = Math.max(4, e.timeStamp - drag.t), a = 1 - Math.exp(-ms / 45); drag.t = e.timeStamp;
+  drag.v += (Math.hypot(dx, dy) / H / ms * 1000 - drag.v) * a;
+  const f = clamp((drag.v - .12) / 1.1, 0, 1), gain = .9 + ([1.2, 3.4, 5.5][zoom]) * f * (2 - f);
+  const k = FOVS[zoom] * Math.PI / 180 / H * gain, p = G.P[me]; p.ay = clamp(p.ay + dx * k, -.95, .95); p.ap = clamp(p.ap - dy * k, -.35, .3);
 };
 $('c').onpointerup = $('c').onpointercancel = e => { if (drag && e.pointerId === drag.id) drag = null; };
 const J = $('joy'); let jid = null;
