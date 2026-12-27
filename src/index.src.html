@@ -47,6 +47,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ffd38a;outline-offse
 #maps button.sel{box-shadow:inset 0 0 0 3px #ffb347}
 #maps i{width:100%;height:38px;border-radius:7px;margin-bottom:4px;background:linear-gradient(var(--c),var(--c)) 26% 100%/24% 62% no-repeat,linear-gradient(var(--c),var(--c)) 78% 100%/20% 38% no-repeat,linear-gradient(var(--a) 62%,var(--b) 62%)}
 .seg{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}.seg span{width:66px}.seg button{min-height:44px;padding:6px 14px;border-radius:10px;background:#0006;box-shadow:inset 0 0 0 2px #f6ead944}.seg button.sel{background:#ffb347;color:#1d1a1c;box-shadow:none}
+#kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px;margin:0 0 12px}#kinds label{display:flex;gap:10px;align-items:center;min-height:52px;padding:6px 10px;border-radius:10px;background:#0006;font-size:14px;font-weight:500;line-height:1.2;touch-action:pan-y}#kinds input{flex:none;width:24px;height:24px;min-height:0;margin:0;accent-color:#ffb347}#kinds b{display:block;font-size:16px}
 #maps span{font-size:13px;font-weight:500;color:#e3d3bd}
 #menu{position:fixed;inset:0;overflow:auto;display:flex;background:linear-gradient(90deg,#1d1a1cf2 0,#1d1a1cd0 48%,#1d1a1c22);touch-action:pan-y}
 .box{margin:auto auto auto 0;width:min(560px,100%);padding:32px max(28px,env(safe-area-inset-right)) 32px max(34px,env(safe-area-inset-left))}
@@ -101,7 +102,7 @@ summary{padding:10px 0;cursor:pointer}
    <li>Защитник ходит медленно, может присесть, лечь или встать в одну из смешных поз. С лазером он видит красный луч: туда смотрит стрелок. Без лазера прицел соперника не видно. Ведите пальцем справа, чтобы повернуть камеру.</li>
    <li>Под временем защитнику написано, что из него видно стрелку. Оружие у защитника за спиной, стрелок его не видит.</li>
    <li>Стрелок целится, водя пальцем в любом месте экрана.</li>
-   <li>Бонусы для защитника: патрон на свой ход, аптечка +20, бронежилет (следующее попадание вдвое слабее). За ход выпадает 1, 3 или до 6 штук, как выбрано в меню.</li>
+   <li>Бонусы подбирает защитник. За ход выпадает 1, 3 или до 6 штук. Какие именно, отмечено галочками в настройках. Бронежилет действует до первого попадания, даже через несколько ходов.</li>
   </ul></details>
  </div>
  <div id="wait" hidden>
@@ -115,8 +116,12 @@ summary{padding:10px 0;cursor:pointer}
  <div id="maps"></div>
  <div class="seg"><span>Лазер</span><button data-k="laser" data-v="true">С лазером</button><button data-k="laser" data-v="false">Без лазера</button></div>
  <div class="seg"><span>Бонусы</span><button data-k="drop" data-v="1">Мало</button><button data-k="drop" data-v="2">Средне</button><button data-k="drop" data-v="3">Много</button></div>
+ <details><summary>Какие бонусы выпадают: <span id="kn"></span></summary>
+  <div class="seg"><button id="kAll">Все</button><button id="kNone">Снять все</button></div>
+  <div id="kinds"></div>
+ </details>
  <label id="sl">Скорость прицела <input type="range" id="sens" min="1" max="10" step="1"></label>
- <small>Версия 11</small>
+ <small>Версия 12</small>
 </div></div>
 <div id="err" role="alert" hidden></div>
 <script>/*BUNDLE*/</script>
