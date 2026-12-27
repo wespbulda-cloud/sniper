@@ -371,7 +371,7 @@ function step(dt) {
   items.forEach(i => { i.g.rotation.y += dt * 2; i.g.position.y = .45 + Math.sin(clock * 3 + i.x) * .06; });
   const seeBeam = !G.over && shooter() !== me && G.pre <= 0; beam.visible = spot.visible = glint.visible = seeBeam;
   if (seeBeam) { const p = G.P[shooter()], r = trace(shooter(), p.ay, p.ap), a = toWorld(me, ...r.a), b = toWorld(me, ...(r.c || r.b)); beam.geometry.setFromPoints([a, b]); spot.position.copy(b); glint.position.copy(a); glint.scale.setScalar(1 + Math.sin(clock * 9) * .35); }
-  if (!bot && net && (netT += dt) > .06) { netT = 0; const p = G.P[me], r = v => Math.round(v * 1e4) / 1e4; send({ t: 'st', n: G.n, x: r(p.x), d: r(p.d), yaw: r(p.yaw), ay: r(p.ay), ap: r(p.ap), stance: p.stance, moving: p.moving, nest: p.nest, hp: p.hp, armor: p.armor }); }
+  if (!bot && net && (netT += dt) > (net.slow ? .16 : .06)) { netT = 0; const p = G.P[me], r = v => Math.round(v * 1e4) / 1e4; send({ t: 'st', n: G.n, x: r(p.x), d: r(p.d), yaw: r(p.yaw), ay: r(p.ay), ap: r(p.ap), stance: p.stance, moving: p.moving, nest: p.nest, hp: p.hp, armor: p.armor }); }
   if ((hudT += dt) > .1) { hudT = 0; hud(); }
 }
 function hud() {
@@ -443,7 +443,7 @@ function join(code) {
   leave(); isHost = false; me = 1; lastRx = 0; since = Date.now(); stat('Подключаюсь…');
   const n = net = new Net(code, 'j', { up() { if (net === n && !G) { stat('Ищу игру ' + code + '…'); n.send({ t: 'hello' }); } }, data: rx });
 }
-function begin() { seed0 = newSeed(); startMatch(seed0); send({ t: 'go', seed: seed0 }); }
+function begin() { seed0 = newSeed(); net.send({ t: 'go', seed: seed0 }); startMatch(seed0); }
 function rx(m) {
   lastRx = Date.now();
   if (m.t === 'bye') return leave('Соперник вышел из игры.');
@@ -455,7 +455,7 @@ function rx(m) {
     if (m.n > G.n) startTurn(m.n);
     if (m.n === G.n) { P.net = m; P.hp = clamp(+m.hp || 0, 0, 100); P.armor = !!m.armor; if (P.hp <= 0) finish(en); }
   }
-  if (m.t === 'items' && Array.isArray(m.l)) { if (m.n > G.n) startTurn(m.n); if (m.n === G.n && shooter() === me) setItems(en, m.l.filter(i => ITEM[i.k])); }
+  if (m.t === 'items' && Array.isArray(m.l)) { if (m.n > G.n) startTurn(m.n); if (m.n === G.n && shooter() === me && !items.length) setItems(en, m.l.filter(i => ITEM[i.k])); }
   if (m.t === 'pick' && m.n === G.n && items[m.i] && !items[m.i].gone) { const hp = P.hp; pick(m.i); P.hp = hp; }
   if (m.t === 'shot' && shooter() === en) applyShot(m);
   if (m.t === 'end') startTurn(m.n + 1);
@@ -469,7 +469,8 @@ setInterval(() => {
     else if (net.open) { net.send({ t: 'hello' }); if (now - since > 10000) stat('Пока не нашёл. Проверьте код и что у соперника открыт экран с кодом. Ищу дальше…'); }
     return;
   }
-  send({ t: 'ping' }); if (!isHost && G.n < 0) return;
+  send({ t: 'ping' });
+  if (!G.over && shooter() !== me && items.length && items.every(i => !i.gone)) send({ t: 'items', n: G.n, l: items.map(i => ({ k: i.k, x: i.x, d: i.d })) });
   const q = now - lastRx; if (q > 60000) leave('Связь с соперником пропала.'); else if (q > 5000) say('Нет связи с соперником, жду…', 2.5);
 }, 1500);
 $('bHost').onclick = host;
