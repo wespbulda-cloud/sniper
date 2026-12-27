@@ -51,6 +51,7 @@ p{margin:0 0 14px;font-weight:500;max-width:46ch}
 .big.alt{background:#f6ead91f;color:#f6ead9;box-shadow:inset 0 0 0 2px #f6ead966}
 .big:disabled{opacity:.5}
 input{font:inherit;font-size:24px;width:150px;min-height:56px;border-radius:12px;border:2px solid #f6ead966;background:#0006;color:#fff;text-align:center;letter-spacing:.15em;user-select:text;-webkit-user-select:text}
+#sl{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:10px}#sens{width:220px;min-height:44px;padding:0;border:0;background:none;accent-color:#ffb347;touch-action:pan-x}
 #code{font-size:64px;letter-spacing:.12em;line-height:1.1;color:#ffb347;user-select:text;-webkit-user-select:text}
 #stat{color:#ffc36b;min-height:22px}
 ul{margin:0 0 14px;padding-left:20px;font-weight:500}li{margin:4px 0;max-width:46ch}
@@ -88,7 +89,7 @@ summary{padding:10px 0;cursor:pointer}
   <div class="row"><input id="inp" inputmode="numeric" maxlength="5" placeholder="Код" aria-label="Код игры"><button class="big alt" id="bJoin">Войти по коду</button></div>
   <details><summary>Правила</summary><ul>
    <li>Патроны на ход: сначала 1, потом 2, 3 и максимум 4. Собранные в укрытии патроны добавляются сверху.</li>
-   <li>Стена останавливает пулю, но в ней остаётся дыра. Следующая пуля через эту дыру пролетит.</li>
+   <li>Пуля пробивает стену и оставляет дыру. Если за стеной человек, это попадание. Стена прячет, но не спасает.</li>
    <li>Голова −60, корпус −35, ноги −20, руки −15. Всего 100 жизней.</li>
    <li>Защитник ходит медленно, может присесть или лечь. Он видит красный луч: туда смотрит стрелок. Ведите пальцем справа, чтобы повернуть камеру.</li>
    <li>Стрелок целится, водя пальцем в любом месте экрана.</li>
@@ -102,6 +103,8 @@ summary{padding:10px 0;cursor:pointer}
  </div>
  <div id="end" hidden><p id="endT"></p><div class="row"><button class="big" id="bAgain">Ещё раз</button><button class="big alt" id="bHome">В меню</button></div></div>
  <div id="stat" role="status"></div>
+ <label id="sl">Скорость прицела <input type="range" id="sens" min="1" max="10" step="1"></label>
+ <small>Версия 5</small>
 </div></div>
 <div id="err" role="alert" hidden></div>
 <script>/*BUNDLE*/</script>

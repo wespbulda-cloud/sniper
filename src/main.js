@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Peer } from 'peerjs';
+import { Net } from './net.js';
 
 const $ = id => document.getElementById(id);
 const GAP = 17, XMAX = 17, ROW = 3, LINE = 4, THICK = .18, HOLE = .3;
@@ -185,10 +185,10 @@ function hitSound(mine, head) {
 }
 
 /* ---------- состояние ---------- */
-let G = null, me = 0, bot = false, conn = null, peer = null, isHost = false, zoom = 1, lastRx = 0;
+let G = null, me = 0, bot = false, net = null, isHost = false, seed0 = 0, zoom = 1, lastRx = 0;
 const joy = { x: 0, y: 0 }, keys = {};
 const owns = s => bot || s === me;
-const send = m => { if (conn && conn.open) conn.send(m); };
+const send = m => { if (net) net.send(G ? { ...m, s: G.seed } : m); };
 const newP = () => ({ hp: 100, armor: false, ammo: 0, x: 0, d: LINE, yaw: Math.PI, stance: 0, moving: false, ay: 0, ap: 0, nest: 0, nx: 0, net: null });
 
 function startMatch(seed) {
@@ -196,7 +196,7 @@ function startMatch(seed) {
   const P = [newP(), newP()];
   const w = walls[0].filter(w => w.h > 2).sort((a, b) => Math.abs(a.x) - Math.abs(b.x))[0] || walls[0][0];
   for (const p of P) { p.x = w.x; }
-  G = { P, n: -1, first: seed % 2, over: false, shots: 0, t: 0, pre: 0, cool: 0, endIn: -1 };
+  G = { P, seed, n: -1, first: seed % 2, over: false, shots: 0, t: 0, pre: 0, cool: 0, endIn: -1 };
   $('menu').hidden = true; $('hud').hidden = false;
   try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => { }); } catch (e) { }
   startTurn(0);
@@ -255,12 +255,14 @@ const ray = new THREE.Raycaster();
 function trace(s, ay, ap) {
   const def = 1 - s, o = eyeOf(G.P[s]), v = dirOf(ay, ap); let t = 90, r = {};
   if (v.y < 0) { const g = -o.y / v.y; if (g < t && o.d + v.d * g > 0) { t = g; r = { ground: 1 }; } }
-  const w = traceWalls(def, o, v, t); if (w) { t = w.t; r = { wall: w.i, u: w.u, v: w.v }; }
+  const w = traceWalls(def, o, v, t);
   men[def].root.updateMatrixWorld(true);
   const O = toWorld(def, o.x, o.y, o.d); ray.set(O, new THREE.Vector3(v.x * sgn(def), v.y, v.d * sgn(def)).normalize());
   const h = ray.intersectObjects(men[def].meshes, false)[0];
   if (h && h.distance < t) { t = h.distance; r = { part: h.object.userData.part }; }
-  return { ...r, a: [o.x, o.y, o.d], b: [o.x + v.x * t, o.y + v.y * t, o.d + v.d * t] };
+  const at = t => [o.x + v.x * t, o.y + v.y * t, o.d + v.d * t];
+  if (w && w.t < t) Object.assign(r, { wall: w.i, u: w.u, v: w.v, c: at(w.t) });
+  return { ...r, a: [o.x, o.y, o.d], b: at(t) };
 }
 function sway(t) { return [Math.sin(t * 1.1) * .0011 + Math.sin(t * 2.7) * .0004, Math.sin(t * 1.7 + 1) * .0009]; }
 let recoil = 0, clock = 0;
@@ -274,12 +276,12 @@ function applyShot(m) {
   const s = shooter(), def = 1 - s; G.shots--; G.cool = 1.4; if (G.shots < 1) G.endIn = 2.4;
   const a = toWorld(def, ...m.a), b = toWorld(def, ...m.b); a.y -= .08; tracer(a, b);
   noise(2600, .7, .7); tone(150, 40, .25, .5);
-  if (m.wall != null) { punch(def, m.wall, m.u, m.v); burst(b, '#a8937c', 16); setTimeout(() => noise(1200, .3, .35, 'bandpass'), 90); if (s === me) say('В стену'); }
-  else if (m.part) {
+  if (m.wall != null) { punch(def, m.wall, m.u, m.v); burst(toWorld(def, ...m.c), '#a8937c', 16); setTimeout(() => noise(1200, .3, .35, 'bandpass'), 90); if (s === me && !m.part) say('В стену'); }
+  if (m.part) {
     burst(b, '#b3342a', 8, 2); hitSound(s === me, m.part === 'head');
-    if (s === me) say(PART[m.part] + '!');
+    if (s === me) say(PART[m.part] + (m.wall != null ? ' сквозь стену!' : '!'));
     if (owns(def)) hurt(def, m.part);
-  } else { burst(b, '#c58f63', 8, 2); if (s === me) say('Мимо'); }
+  } else if (m.wall == null) { burst(b, '#c58f63', 8, 2); if (s === me) say('Мимо'); }
 }
 function hurt(side, part) {
   const p = G.P[side]; let d = DMG[part]; if (p.armor) { d = Math.ceil(d / 2); p.armor = false; }
@@ -322,7 +324,7 @@ function botShoot(s, dt) {
   if (b.f <= 0) {
     b.f = .35; const hs = [[1.55, 1.2, .8], [1.1, .75, .4], [.2, .18, .15]][q.stance];
     const y = hs.find(y => clear(1 - s, p.nx, q.x, y, q.d)); b.see = y != null;
-    const e = b.see ? .22 : .55, o = eyeOf(p), x = q.x + (Math.random() - .5) * 2 * e, Y = Math.max(.12, (y ?? hs[1]) + (Math.random() - .5) * e), D = q.d - o.d;
+    const e = b.see ? .22 : 1.5, o = eyeOf(p), x = q.x + (Math.random() - .5) * 2 * e, Y = Math.max(.12, (y ?? hs[1]) + (Math.random() - .5) * e), D = q.d - o.d;
     b.ay = Math.atan2(-(x - o.x), D); b.ap = Math.atan2(Y - o.y, Math.hypot(D, x - o.x));
   }
   const k = Math.min(1, dt * 2.2); p.ay += (b.ay - p.ay) * k; p.ap += (b.ap - p.ap) * k;
@@ -368,8 +370,8 @@ function step(dt) {
   }
   items.forEach(i => { i.g.rotation.y += dt * 2; i.g.position.y = .45 + Math.sin(clock * 3 + i.x) * .06; });
   const seeBeam = !G.over && shooter() !== me && G.pre <= 0; beam.visible = spot.visible = glint.visible = seeBeam;
-  if (seeBeam) { const p = G.P[shooter()], r = trace(shooter(), p.ay, p.ap), a = toWorld(me, ...r.a), b = toWorld(me, ...r.b); beam.geometry.setFromPoints([a, b]); spot.position.copy(b); glint.position.copy(a); glint.scale.setScalar(1 + Math.sin(clock * 9) * .35); }
-  if (!bot && conn && (netT += dt) > .06) { netT = 0; const p = G.P[me], r = v => Math.round(v * 1e4) / 1e4; send({ t: 'st', n: G.n, x: r(p.x), d: r(p.d), yaw: r(p.yaw), ay: r(p.ay), ap: r(p.ap), stance: p.stance, moving: p.moving, nest: p.nest, hp: p.hp, armor: p.armor }); }
+  if (seeBeam) { const p = G.P[shooter()], r = trace(shooter(), p.ay, p.ap), a = toWorld(me, ...r.a), b = toWorld(me, ...(r.c || r.b)); beam.geometry.setFromPoints([a, b]); spot.position.copy(b); glint.position.copy(a); glint.scale.setScalar(1 + Math.sin(clock * 9) * .35); }
+  if (!bot && net && (netT += dt) > .06) { netT = 0; const p = G.P[me], r = v => Math.round(v * 1e4) / 1e4; send({ t: 'st', n: G.n, x: r(p.x), d: r(p.d), yaw: r(p.yaw), ay: r(p.ay), ap: r(p.ap), stance: p.stance, moving: p.moving, nest: p.nest, hp: p.hp, armor: p.armor }); }
   if ((hudT += dt) > .1) { hudT = 0; hud(); }
 }
 function hud() {
@@ -405,18 +407,15 @@ function stanceUI() { document.querySelectorAll('#st .btn').forEach(b => b.class
 document.querySelectorAll('#zoom .btn').forEach(b => b.onpointerdown = () => setZoom(+b.dataset.z));
 document.querySelectorAll('#st .btn').forEach(b => b.onpointerdown = () => { if (G && !G.over) { G.P[me].stance = +b.dataset.s; stanceUI(); } });
 $('fire').onpointerdown = e => { e.preventDefault(); audio(); fire(me); };
-let drag = null;
-$('c').onpointerdown = e => { if (!drag) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, v: 0 }; try { $('c').setPointerCapture(e.pointerId); } catch (_) { } } };
+let drag = null, sens = 1;
+{ const S = $('sens'), set = v => { S.value = v; sens = Math.pow(1.22, S.value - 5); }; let v = 5; try { v = +localStorage.getItem('sniper-sens') || 5; } catch (e) { } set(v); S.oninput = () => { set(S.value); try { localStorage.setItem('sniper-sens', S.value); } catch (e) { } }; }
+$('c').onpointerdown = e => { if (!drag) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { $('c').setPointerCapture(e.pointerId); } catch (_) { } } };
 $('c').onpointermove = e => {
   if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
   if (!G || G.over) return;
   if (shooter() !== me) { look.y += dx * 3.4 / Math.max(W, 600); look.h = clamp(look.h + dy * .012, 1.2, 8); return; }
   if (G.pre > 0) return;
-  // скорость пальца в высотах экрана за секунду: медленно = точно, быстро = прицел догоняет
-  const ms = Math.max(4, e.timeStamp - drag.t), a = 1 - Math.exp(-ms / 45); drag.t = e.timeStamp;
-  drag.v += (Math.hypot(dx, dy) / H / ms * 1000 - drag.v) * a;
-  const f = clamp((drag.v - .12) / 1.1, 0, 1), gain = .9 + ([1.2, 3.4, 5.5][zoom]) * f * (2 - f);
-  const k = FOVS[zoom] * Math.PI / 180 / H * gain, p = G.P[me]; p.ay = clamp(p.ay + dx * k, -.95, .95); p.ap = clamp(p.ap - dy * k, -.35, .3);
+  const k = FOVS[zoom] * Math.PI / 180 / H * [1.3, 2.2, 2.6][zoom] * sens, p = G.P[me]; p.ay = clamp(p.ay + dx * k, -.95, .95); p.ap = clamp(p.ap - dy * k, -.35, .3);
 };
 $('c').onpointerup = $('c').onpointercancel = e => { if (drag && e.pointerId === drag.id) drag = null; };
 const J = $('joy'); let jid = null;
@@ -432,46 +431,47 @@ for (const t of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventLi
 /* ---------- меню и связь ---------- */
 function show(id, title = 'Снайпер') { $('menu').hidden = false; for (const x of ['home', 'wait', 'end']) $(x).hidden = x !== id; $('ttl').textContent = title; $('stat').textContent = ''; }
 const stat = t => $('stat').textContent = t;
-function leave(msg) { const p = peer; peer = conn = null; if (p) p.destroy(); G = null; bot = false; $('hud').hidden = $('scope').hidden = $('dot').hidden = true; show('home'); stat(msg || ''); }
-const PRE = 'snajper-duel-v2-', opts = () => window.__peerOpts || {};
+function leave(msg) { if (net) { if (net.other) net.send({ t: 'bye' }); net.close(); } net = null; G = null; bot = false; $('hud').hidden = $('scope').hidden = $('dot').hidden = true; show('home'); stat(msg || ''); }
 const newSeed = () => 1 + Math.floor(Math.random() * 1e9);
-function errText(e) { return e.type === 'peer-unavailable' ? 'Игра с таким кодом не найдена. Проверьте код.' : e.type === 'browser-incompatible' ? 'Этот браузер не поддерживает связь. Откройте в Chrome или Safari.' : 'Нет связи. Проверьте интернет и попробуйте ещё раз.'; }
+let since = 0;
 function host() {
-  leave(); isHost = true; me = 0; const code = String(10000 + Math.floor(Math.random() * 90000)); stat('Создаю игру…');
-  const p = peer = new Peer(PRE + code, opts());
-  p.on('open', () => { if (peer !== p || conn) return; show('wait', 'Код игры'); $('code').textContent = code; stat('Жду соперника…'); });
-  p.on('connection', c => { if (conn) { c.on('open', () => c.close()); return; } wire(c, p); });
-  p.on('disconnected', () => { if (peer === p && !p.destroyed) p.reconnect(); });
-  p.on('error', e => { if (peer !== p || conn) return; if (e.type === 'unavailable-id') host(); else leave(errText(e)); });
+  leave(); isHost = true; me = 0; lastRx = 0; since = Date.now(); const code = String(10000 + Math.floor(Math.random() * 90000)); stat('Создаю игру…');
+  const n = net = new Net(code, 'h', { up() { if (net === n && !G) { show('wait', 'Код игры'); $('code').textContent = code; stat('Жду соперника…'); } }, data: rx });
 }
 function join(code) {
   if (!/^\d{5}$/.test(code)) return stat('Код состоит из 5 цифр.');
-  leave(); isHost = false; me = 1; stat('Подключаюсь…');
-  const p = peer = new Peer(opts());
-  p.on('open', () => { if (peer === p && !conn) wire(p.connect(PRE + code, { reliable: true }), p); });
-  p.on('error', e => { if (peer === p && !G) leave(errText(e)); });
-  setTimeout(() => { if (peer === p && !G) leave('Не получилось соединиться. Подключите оба планшета к одному Wi-Fi и попробуйте ещё раз.'); }, 20000);
+  leave(); isHost = false; me = 1; lastRx = 0; since = Date.now(); stat('Подключаюсь…');
+  const n = net = new Net(code, 'j', { up() { if (net === n && !G) { stat('Ищу игру ' + code + '…'); n.send({ t: 'hello' }); } }, data: rx });
 }
-function wire(c, p) {
-  conn = c;
-  c.on('open', () => { lastRx = Date.now(); if (isHost) begin(); });
-  c.on('data', m => { if (conn === c) { lastRx = Date.now(); rx(m); } });
-  c.on('close', () => { if (conn === c && peer === p) leave('Соперник отключился.'); });
-}
-function begin() { const seed = newSeed(); send({ t: 'go', seed }); startMatch(seed); }
+function begin() { seed0 = newSeed(); startMatch(seed0); send({ t: 'go', seed: seed0 }); }
 function rx(m) {
-  if (!m || typeof m !== 'object') return;
-  if (m.t === 'go' && !isHost) return startMatch(m.seed >>> 0);
+  lastRx = Date.now();
+  if (m.t === 'bye') return leave('Соперник вышел из игры.');
+  if (m.t === 'hello' && isHost) return G ? send({ t: 'go', seed: seed0 }) : begin();
+  if (m.t === 'go' && !isHost) { const s = m.seed >>> 0; if (!G || G.seed !== s) startMatch(s); return; }
   if (m.t === 'again' && isHost && G && G.over) return begin();
-  if (!G) return; const en = 1 - me, P = G.P[en];
-  if (m.t === 'st' && m.n === G.n) { P.net = m; P.hp = clamp(+m.hp || 0, 0, 100); P.armor = !!m.armor; }
+  if (!G || m.s !== G.seed) return; const en = 1 - me, P = G.P[en];
+  if (m.t === 'st') {
+    if (m.n > G.n) startTurn(m.n);
+    if (m.n === G.n) { P.net = m; P.hp = clamp(+m.hp || 0, 0, 100); P.armor = !!m.armor; if (P.hp <= 0) finish(en); }
+  }
   if (m.t === 'items' && Array.isArray(m.l)) { if (m.n > G.n) startTurn(m.n); if (m.n === G.n && shooter() === me) setItems(en, m.l.filter(i => ITEM[i.k])); }
   if (m.t === 'pick' && m.n === G.n && items[m.i] && !items[m.i].gone) { const hp = P.hp; pick(m.i); P.hp = hp; }
   if (m.t === 'shot' && shooter() === en) applyShot(m);
   if (m.t === 'end') startTurn(m.n + 1);
   if (m.t === 'dead') finish(en);
 }
-setInterval(() => { if (!conn || !conn.open) return; send({ t: 'ping' }); if (Date.now() - lastRx > 15000) leave('Связь с соперником пропала.'); }, 2000);
+setInterval(() => {
+  if (!net) return; const now = Date.now();
+  if (!G) {
+    if (!net.open && now - since > 12000) stat('Нет связи с сервером. Проверьте интернет, я пробую снова…');
+    else if (net.open && isHost) stat('Жду соперника…');
+    else if (net.open) { net.send({ t: 'hello' }); if (now - since > 10000) stat('Пока не нашёл. Проверьте код и что у соперника открыт экран с кодом. Ищу дальше…'); }
+    return;
+  }
+  send({ t: 'ping' }); if (!isHost && G.n < 0) return;
+  const q = now - lastRx; if (q > 60000) leave('Связь с соперником пропала.'); else if (q > 5000) say('Нет связи с соперником, жду…', 2.5);
+}, 1500);
 $('bHost').onclick = host;
 $('bJoin').onclick = () => join($('inp').value.trim());
 $('inp').onkeydown = e => { if (e.key === 'Enter') join($('inp').value.trim()); };
