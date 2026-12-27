@@ -13,7 +13,12 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 /* ---------- сцена ---------- */
-const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true });
+const fail = t => { $('err').hidden = false; $('err').textContent = t; };
+addEventListener('error', e => fail('Ошибка: ' + e.message + '. Пришлите снимок экрана.'));
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true }); }
+catch (e) { fail('Этот браузер не показывает 3D. Откройте ссылку в Chrome или Safari, не внутри мессенджера.'); renderer = { shadowMap: {}, setPixelRatio() { }, setSize() { }, render() { } }; }
+$('c').addEventListener('webglcontextlost', e => { e.preventDefault(); fail('Графика остановилась. Обновите страницу.'); });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
 renderer.shadowMap.enabled = true;
 const scene = new THREE.Scene();

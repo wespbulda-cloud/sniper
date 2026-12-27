@@ -54,6 +54,7 @@ input{font:inherit;font-size:24px;width:150px;min-height:56px;border-radius:12px
 #code{font-size:64px;letter-spacing:.12em;line-height:1.1;color:#ffb347;user-select:text;-webkit-user-select:text}
 #stat{color:#ffc36b;min-height:22px}
 ul{margin:0 0 14px;padding-left:20px;font-weight:500}li{margin:4px 0;max-width:46ch}
+#err{position:fixed;left:0;right:0;bottom:0;padding:14px 20px;background:#c8412b;color:#fff;z-index:9}
 summary{padding:10px 0;cursor:pointer}
 @media(max-height:480px){#joy{width:128px;height:128px}#fire{width:92px;height:92px}#st .btn{min-height:46px}.btn{min-height:48px}#zoom{bottom:138px}}
 </style>
@@ -102,6 +103,7 @@ summary{padding:10px 0;cursor:pointer}
  <div id="end" hidden><p id="endT"></p><div class="row"><button class="big" id="bAgain">Ещё раз</button><button class="big alt" id="bHome">В меню</button></div></div>
  <div id="stat" role="status"></div>
 </div></div>
+<div id="err" role="alert" hidden></div>
 <script>/*BUNDLE*/</script>
 </body>
 </html>
