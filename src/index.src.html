@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1d1a1c">
+<title>Снайпер</title>
+<style>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#1d1a1c;color:#f6ead9;font:600 16px/1.35 "Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;touch-action:none;overscroll-behavior:none}
+[hidden]{display:none!important}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;border:0;background:none;touch-action:none;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #ffd38a;outline-offset:3px}
+#scope{position:fixed;inset:0;pointer-events:none;--r:min(43vh,46vw);background:radial-gradient(circle at 50% 50%,transparent calc(var(--r) - 3px),#0b0a0b var(--r))}
+#scope svg{position:absolute;left:50%;top:50%;width:calc(var(--r)*2);height:calc(var(--r)*2);transform:translate(-50%,-50%)}
+#dot{position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;border:2px solid #ffb347;pointer-events:none}
+#hud{position:fixed;inset:0;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.top{display:flex;justify-content:space-between;gap:14px;align-items:flex-start}
+.pl{width:min(34vw,300px);text-shadow:0 1px 3px #000}
+.pl.r{text-align:right}
+.bar{height:14px;background:#0009;border-radius:3px;overflow:hidden;margin-top:4px;display:flex}
+.bar i{display:block;background:#7fc97a;transition:width .3s,background .3s}
+.pl.r .bar{justify-content:flex-end}
+.ex{font-size:14px;margin-top:4px;min-height:19px}
+.mid{text-align:center;text-shadow:0 1px 3px #000}
+#time{font-size:34px;line-height:1;font-variant-numeric:tabular-nums}
+#rnd{font-size:14px}
+#role{font-size:15px;color:#ffc36b;margin-top:3px}
+#msg{position:absolute;left:0;right:0;top:23%;text-align:center;font-size:28px;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .25s}
+#msg.on{opacity:1}
+#hurt{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 130px 40px #c22;opacity:0;transition:opacity .6s}
+.ctl{pointer-events:auto;position:absolute}
+.btn{background:#1d1a1cc4;border:2px solid #f6ead966;border-radius:12px;min-width:74px;min-height:60px;padding:8px 14px}
+.btn:active,.btn.sel{background:#ffb347;color:#1d1a1c;border-color:#ffb347}
+#fire{right:max(26px,env(safe-area-inset-right));bottom:max(34px,env(safe-area-inset-bottom));width:116px;height:116px;border-radius:50%;background:#c8412bdd;border:3px solid #ffd9b0;font-size:19px}
+#fire:active{background:#ff6a43}#fire.wait{opacity:.4}
+#zoom{right:max(20px,env(safe-area-inset-right));bottom:max(166px,calc(env(safe-area-inset-bottom) + 150px));display:flex;gap:8px}#zoom .btn{min-width:62px;padding:8px}
+#joy{left:max(26px,env(safe-area-inset-left));bottom:max(30px,env(safe-area-inset-bottom));width:158px;height:158px;border-radius:50%;background:#1d1a1c88;border:2px solid #f6ead955;touch-action:none}
+#joy i{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px;border-radius:50%;background:#f6ead9cc;pointer-events:none}
+#st{right:max(22px,env(safe-area-inset-right));bottom:max(30px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+#st .btn{min-width:124px}
+#menu{position:fixed;inset:0;overflow:auto;display:flex;background:linear-gradient(90deg,#1d1a1cf2 0,#1d1a1cd0 48%,#1d1a1c22);touch-action:pan-y}
+.box{margin:auto auto auto 0;width:min(560px,100%);padding:32px max(28px,env(safe-area-inset-right)) 32px max(34px,env(safe-area-inset-left))}
+h1{font-size:clamp(46px,9vw,84px);line-height:.95;margin:0 0 12px;text-wrap:balance}
+p{margin:0 0 14px;font-weight:500;max-width:46ch}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 14px}
+.big{background:#ffb347;color:#1d1a1c;border-radius:12px;padding:15px 24px;font-size:19px;min-height:56px}
+.big.alt{background:#f6ead91f;color:#f6ead9;box-shadow:inset 0 0 0 2px #f6ead966}
+.big:disabled{opacity:.5}
+input{font:inherit;font-size:24px;width:150px;min-height:56px;border-radius:12px;border:2px solid #f6ead966;background:#0006;color:#fff;text-align:center;letter-spacing:.15em;user-select:text;-webkit-user-select:text}
+#code{font-size:64px;letter-spacing:.12em;line-height:1.1;color:#ffb347;user-select:text;-webkit-user-select:text}
+#stat{color:#ffc36b;min-height:22px}
+ul{margin:0 0 14px;padding-left:20px;font-weight:500}li{margin:4px 0;max-width:46ch}
+summary{padding:10px 0;cursor:pointer}
+@media(max-height:480px){#joy{width:128px;height:128px}#fire{width:92px;height:92px}#st .btn{min-height:46px}.btn{min-height:48px}#zoom{bottom:138px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="scope" hidden><svg viewBox="-100 -100 200 200" fill="none" stroke="#120d0b" stroke-width=".7"><path d="M-100 0H-6M6 0H100M0-100V-6M0 6V100"/><path stroke-width="2.4" d="M-100 0H-55M55 0H100M0 55V100"/><path d="M-40-2V2M-30-2V2M-20-2V2M-10-2V2M10-2V2M20-2V2M30-2V2M40-2V2M-2 10H2M-2 20H2M-2 30H2M-2 40H2"/><circle r="1" fill="#e8402a" stroke="none"/></svg></div>
+<div id="dot" hidden></div>
+<div id="hurt"></div>
+<div id="hud" hidden>
+ <div class="top">
+  <div class="pl"><span>Вы</span><div class="bar"><i id="hpMe"></i></div><div class="ex" id="exMe"></div></div>
+  <div class="mid"><div id="time">0</div><div id="rnd"></div><div id="role"></div></div>
+  <div class="pl r"><span>Соперник</span><div class="bar"><i id="hpEn"></i></div><div class="ex" id="exEn"></div></div>
+ </div>
+ <div id="msg" role="status"></div>
+ <div id="shootUI" hidden>
+  <div class="ctl" id="zoom"><button class="btn" data-z="0">1×</button><button class="btn" data-z="1">3×</button><button class="btn" data-z="2">7×</button></div>
+  <button class="ctl" id="fire">Огонь</button>
+ </div>
+ <div id="defUI" hidden>
+  <div class="ctl" id="joy"><i></i></div>
+  <div class="ctl" id="st"><button class="btn" data-s="0">Стоя</button><button class="btn" data-s="1">Присесть</button><button class="btn" data-s="2">Лечь</button></div>
+ </div>
+</div>
+<div id="menu"><div class="box">
+ <h1 id="ttl">Снайпер</h1>
+ <div id="home">
+  <p>Дуэль через ущелье на двух планшетах. Один стреляет, второй прячется, потом меняетесь.</p>
+  <div class="row"><button class="big" id="bHost">Создать игру</button><button class="big alt" id="bBot">Тренировка с ботом</button></div>
+  <div class="row"><input id="inp" inputmode="numeric" maxlength="5" placeholder="Код" aria-label="Код игры"><button class="big alt" id="bJoin">Войти по коду</button></div>
+  <details><summary>Правила</summary><ul>
+   <li>Патроны на ход: сначала 1, потом 2, 3 и максимум 4. Собранные в укрытии патроны добавляются сверху.</li>
+   <li>Стена останавливает пулю, но в ней остаётся дыра. Следующая пуля через эту дыру пролетит.</li>
+   <li>Голова −60, корпус −35, ноги −20, руки −15. Всего 100 жизней.</li>
+   <li>Защитник ходит медленно, может присесть или лечь. Он видит красный луч: туда смотрит стрелок. Ведите пальцем справа, чтобы повернуть камеру.</li>
+   <li>Стрелок целится, водя пальцем в любом месте экрана.</li>
+   <li>Бонусы для защитника: патрон на свой ход, аптечка +20, бронежилет (следующее попадание вдвое слабее).</li>
+  </ul></details>
+ </div>
+ <div id="wait" hidden>
+  <p>Откройте эту же страницу на втором планшете и введите код:</p>
+  <div id="code"></div>
+  <div class="row"><button class="big" id="bShare">Отправить ссылку</button><button class="big alt" id="bCancel">Отмена</button></div>
+ </div>
+ <div id="end" hidden><p id="endT"></p><div class="row"><button class="big" id="bAgain">Ещё раз</button><button class="big alt" id="bHome">В меню</button></div></div>
+ <div id="stat" role="status"></div>
+</div></div>
+<script>/*BUNDLE*/</script>
+</body>
+</html>
