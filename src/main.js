@@ -12,13 +12,18 @@ const MAPS = [
   { name: 'Пляж', level: 'простая', xmax: 13, gap: [1.2, .8], w: [3.4, 1.6], h: [2.3, 2.3, 1.45], order: [0, 2, 1], sky: '#8fd3ee', fog: '#c4e6ee', far: 260, hemi: ['#ffffff', '#c9a877', 2.1], sun: ['#fff3d6', 2.8], ground: '#ecd59a', rock: '#cdb48a', water: '#2fa7b8', wy: -7, decor: 'palm', style: 'wood', wall: ['#b98a55', '#a87848', '#c79a63'] },
   { name: 'Каньон', level: 'простая', xmax: 17, gap: [1.7, 1.7], w: [2.1, 2.2], h: [2.25, 1.42, .85], sky: '#e9b98a', fog: '#e3ae83', far: 210, hemi: ['#ffe6c8', '#6a4a44', 1.7], sun: ['#ffd9a0', 2.6], ground: '#c58f63', rock: '#a5674a', water: '#4f7f86', wy: -24, decor: 'mesa', style: 'brick', wall: ['#b9ab97', '#a8937c', '#b98768'] },
   { name: 'Зима', level: 'средняя', xmax: 17, gap: [2.2, 1.8], w: [1.8, 1.7], h: [2.2, 1.35, .85], sky: '#c9d7e2', fog: '#d3dee6', far: 120, hemi: ['#eef5ff', '#8d9bb0', 2.1], sun: ['#fff1e0', 1.7], ground: '#eef3f7', rock: '#8794a3', water: '#7fa3b8', wy: -16, decor: 'pine', style: 'brick', cap: '#ffffff', snow: true, wall: ['#8b97a5', '#9a8f88', '#7f8fa3'] },
-  { name: 'Ночной город', level: 'сложная', xmax: 17, gap: [2.3, 2], w: [1.7, 1.5], h: [2.2, 1.4, .85], sky: '#101a33', fog: '#16213c', far: 170, hemi: ['#8299d6', '#26263a', 1.7], sun: ['#a9c0ff', 1.1], ground: '#3b4256', rock: '#2a3044', water: '#0c1730', wy: -20, decor: 'city', style: 'brick', wall: ['#6a5560', '#5b6076', '#73604f'] },
+  { name: 'Логово дракона', level: 'сложная', note: 'дракон жжёт', xmax: 16.4, wx: 13.4, gap: [1.9, 1.5], w: [1.7, 1.5], h: [2.3, 1.45, 2.3], sky: '#b7cbe0', fog: '#c9d3d8', far: 190, cloth: ['#e0b11f', '#a3203a'], hemi: ['#ffffff', '#8a8f7a', 1.9], sun: ['#ffe2b0', 2.3], ground: '#8fae62', rock: '#9298a3', water: '#ff5a14', lava: true, wy: -13, decor: 'dragon', style: 'brick', dragon: true, burrow: 15.9, wall: ['#a9a89f', '#8d8c86', '#bdb7a3'] },
   { name: 'Завод', level: 'сложная', note: 'стенки ездят', xmax: 17, gap: [3.2, 1.2], w: [1.7, 1.2], h: [2.3, 1.45, 2.3], sky: '#b8b79f', fog: '#b5b39c', far: 150, hemi: ['#f2efdc', '#5b5a52', 1.7], sun: ['#ffe9b8', 2.1], ground: '#8b8b84', rock: '#6f6d68', water: '#59684a', wy: -14, decor: 'plant', style: 'metal', move: true, wall: ['#c2503a', '#2f7ea1', '#d39a2d'] },
   { name: 'Новый год', level: 'средняя', note: 'гаснет свет', xmax: 17, sky: '#a9c8f2', fog: '#cfe0f7', far: 135, cloth: ['#1f3fae', '#d3261f'], hemi: ['#ffffff', '#a9b8dc', 1.9], sun: ['#fff0d6', 1.9], ground: '#dde6f6', rock: '#8fa3cc', water: '#5f93c4', wy: -18, decor: 'newyear', style: 'gift', snow: true, chimes: true, steps: [[11.5, .4], [7, .4], [2.6, .4]], wall: ['#c8322f', '#a9d8ee', '#f4f7ff'] },
 ];
 // Куранты: через 13 секунд стрельбы свет гаснет на 5 секунд, и так каждые 18
 const CHIME = { every: 18, dark: 13 };
 const STEP_D = 3.12, STEP_END = 7.2;
+const WX = () => M().wx || XMAX;
+// Дракон: рёв за 2,5 секунды до огня, огонь 2 секунды, первый налёт на 9-й секунде стрельбы, дальше каждые 16
+const DRAGON = { first: 9, every: 16, warn: 2.5, burn: 2, half: 3, dmg: 15 };
+// Нора: 4 секунды полной безопасности в каждой за ход
+const BURROW = { time: 4, edge: 14.6, rx: 1.75, ry: 1.95, rd: 1.5 };
 const hAt = x => { let h = 0; for (const [e, dh] of M().steps || []) h += dh * clamp((e + .2 - Math.abs(x)) / .4, 0, 1); return h; };
 let mapId = 1, XMAX = 17;
 // Настройки боя: лазер и сколько бонусов выпадает за ход
@@ -87,7 +92,7 @@ const mat = (c, o) => new THREE.MeshStandardMaterial({ color: c, roughness: .95,
 const sides = [new THREE.Group(), new THREE.Group()];
 sides[1].rotation.y = Math.PI; scene.add(...sides);
 
-let land = [], snow = null, blink = [], night = 0;
+let land = [], snow = null, blink = [], night = 0, burrowWin = [];
 function windowsTex(r) {
   const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#05070d'; x.fillRect(0, 0, 64, 128);
   for (let j = 0; j < 16; j++) for (let i = 0; i < 8; i++) if (r() < .42) { x.fillStyle = ['#ffd58a', '#ffe9b8', '#9fc4ff'][r() * 3 | 0]; x.fillRect(i * 8 + 2, j * 8 + 2, 4, 5); }
@@ -113,10 +118,26 @@ const DECOR = {
     }
     for (let i = 0; i < 12; i++) { const h = 18 + r() * 24, m = new THREE.Mesh(new THREE.ConeGeometry(h * .8, h, 6), wh); m.position.set(-100 + i * 18, h / 2 - 2, GAP + 72 + r() * 14); m.rotation.y = r() * 3; g.add(m); }
   },
-  city(g, r, rock) {
-    const ts = [0, 1, 2].map(() => windowsTex(r));
-    for (let i = 0; i < 34; i++) { const w = 5 + r() * 7, h = 10 + r() * 34, tx = ts[i % 3], m = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), new THREE.MeshStandardMaterial({ color: '#20283d', emissive: '#ffffff', emissiveMap: tx, emissiveIntensity: .75 })); m.position.set(-100 + (i % 17) * 12.5 + r() * 4, h / 2 - .5, GAP + (i < 17 ? 28 : 48) + r() * 8); g.add(m); }
-    for (let i = 0; i < 7; i++) { const p = new THREE.Mesh(new THREE.CylinderGeometry(.07, .1, 5, 6), mat('#1c2233')), l = new THREE.Mesh(new THREE.SphereGeometry(.32, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffd98f', fog: false })); p.position.set(-24 + i * 8, 2.5, GAP + 11); l.position.set(-24 + i * 8, 5.1, GAP + 11); g.add(p, l); }
+  dragon(g, r, rock) {
+    const dk = mat('#5b5f69', { flatShading: true }), gl = c => new THREE.MeshBasicMaterial({ color: c, fog: false }), snowM = mat('#eef2f7', { flatShading: true });
+    // горы и вулкан
+    for (let i = 0; i < 15; i++) { const h = 22 + r() * 26, x = -112 + i * 16, z = GAP + 72 + r() * 14; if (Math.abs(x - 38) < 14) continue; const a = new THREE.Mesh(new THREE.ConeGeometry(h * .62, h, 6), rock), b = new THREE.Mesh(new THREE.ConeGeometry(h * .2, h * .32, 6), snowM); a.position.set(x, h / 2 - 2, z); b.position.set(x, h * .84 - 1.9, z); a.rotation.y = b.rotation.y = r() * 3; g.add(a, b); }
+    const v = new THREE.Mesh(new THREE.CylinderGeometry(6, 30, 38, 9), mat('#5a4a48', { flatShading: true })); v.position.set(38, 17, GAP + 76); const lv = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 6.3, 1.4, 9), gl('#ff7a1f')); lv.position.set(38, 36.4, GAP + 76); g.add(v, lv);
+    for (const q of [-.5, .1, .6]) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.3, 24, .6), gl('#ff5a14')); m.position.set(38 + q * 14, 24, GAP + 76 - 17 + Math.abs(q) * 4); m.rotation.set(.56, 0, -q * .7); g.add(m); }
+    // разрушенная крепость
+    for (const [x, h, R] of [[-26, 17, 3], [-14, 11, 2.3], [-37, 12, 2.6]]) { const t = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 1.12, h, 10), dk); t.position.set(x, h / 2, GAP + 34); g.add(t); for (let k = 0; k < 8; k++) if (r() < .75) { const a = k / 8 * 6.283, m = new THREE.Mesh(new THREE.BoxGeometry(R * .5, 1.2, R * .4), dk); m.position.set(x + Math.cos(a) * R * .9, h + .5, GAP + 34 + Math.sin(a) * R * .9); m.rotation.y = -a; g.add(m); } const w = new THREE.Mesh(new THREE.PlaneGeometry(.7, 1.5), gl('#ffcf6b')); w.position.set(x, h * .68, GAP + 34 - R * 1.08); w.rotation.y = Math.PI; g.add(w); }
+    for (const [x, w, h] of [[-20, 8, 7], [-31.5, 7, 6]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 1.6), dk); m.position.set(x, h / 2, GAP + 34); g.add(m); }
+    // деревья
+    const tr = mat('#6b4c32'), lf = [mat('#5c8a45', { flatShading: true }), mat('#7a9c3d', { flatShading: true }), mat('#b58a35', { flatShading: true })];
+    for (let i = 0; i < 22; i++) { const h = 3 + r() * 3, x = -60 + i * 5.6 + r() * 3, z = GAP + 18 + r() * 14, t = new THREE.Mesh(new THREE.CylinderGeometry(.18, .32, h, 6), tr), c = new THREE.Mesh(new THREE.IcosahedronGeometry(1.5 + r() * 1.2, 0), lf[i % 3]); t.position.set(x, h / 2, z); c.position.set(x, h + .8, z); g.add(t, c); }
+    // норы на краях: круглая дверь, окошко светится, когда внутри кто-то есть
+    const B = M().burrow, hill = mat('#6f9a49', { flatShading: true }), door = mat('#2f7d52'), rim = mat('#8a6238'), wins = [];
+    for (const q of [-1, 1]) {
+      const h = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), hill); h.scale.set(BURROW.rx, BURROW.ry, BURROW.rd); h.position.set(q * B, 0, GAP + LINE); h.castShadow = true;
+      const z = GAP + LINE - BURROW.rd - .06, d = new THREE.Mesh(new THREE.CylinderGeometry(.62, .62, .14, 24), door), o = new THREE.Mesh(new THREE.TorusGeometry(.66, .09, 8, 26), rim), kn = new THREE.Mesh(new THREE.SphereGeometry(.06, 8, 6), mat('#ffd23f')), w = new THREE.Mesh(new THREE.CylinderGeometry(.24, .24, .1, 16), gl('#4a5a55')), wo = new THREE.Mesh(new THREE.TorusGeometry(.25, .05, 6, 18), rim), ch = new THREE.Mesh(new THREE.CylinderGeometry(.16, .2, .8, 7), dk);
+      d.rotation.x = w.rotation.x = Math.PI / 2; d.position.set(q * B - q * .1, .66, z); o.position.copy(d.position); kn.position.set(q * B - q * .1, .66, z - .1); w.position.set(q * B - q * 1.02, 1.05, z + .3); wo.position.copy(w.position); ch.position.set(q * B + q * .7, 1.95, GAP + LINE); g.add(h, d, o, kn, w, wo, ch); wins.push(w.material);
+    }
+    burrowWin.push(wins);
   },
   newyear(g, r, rock) {
     const wh = mat('#f6f9ff', { flatShading: true }), gr = mat('#4fa677', { flatShading: true }), glow = c => new THREE.MeshBasicMaterial({ color: c, fog: false });
@@ -150,7 +171,7 @@ const DECOR = {
 };
 function landscape() {
   for (const o of land) { o.parent.remove(o); o.traverse(q => { if (q.geometry) q.geometry.dispose(); if (q.material) { const t = q.material.emissiveMap; if (t) t.dispose(); q.material.dispose(); } }); }
-  land = []; snow = null; blink = []; night = 0; const m = M(), r = rng(7), rock = mat(m.rock, { flatShading: true }), sand = mat(m.ground, { flatShading: true });
+  land = []; snow = null; blink = []; burrowWin = []; night = 0; const m = M(), r = rng(7), rock = mat(m.rock, { flatShading: true }), sand = mat(m.ground, { flatShading: true });
   XMAX = m.xmax; scene.background.set(m.sky); scene.fog.color.set(m.fog); scene.fog.far = m.far; scene.fog.near = m.far * .27;
   hemi.color.set(m.hemi[0]); hemi.groundColor.set(m.hemi[1]); hemi.intensity = m.hemi[2]; sun.color.set(m.sun[0]); sun.intensity = m.sun[1];
   for (const side of sides) {
@@ -175,9 +196,9 @@ function landscape() {
     }
   }
   const g = new THREE.Group(); scene.add(g); land.push(g);
-  const w = new THREE.Mesh(new THREE.PlaneGeometry(260, 60), mat(m.water, { roughness: .35 }));
+  const w = new THREE.Mesh(new THREE.PlaneGeometry(260, 60), m.lava ? new THREE.MeshBasicMaterial({ color: m.water }) : mat(m.water, { roughness: .35 }));
   w.rotation.x = -Math.PI / 2; w.position.y = m.wy; g.add(w);
-  const sb = new THREE.Mesh(new THREE.CircleGeometry(m.decor === 'city' ? 6 : 9, 32), new THREE.MeshBasicMaterial({ color: m.decor === 'city' ? '#e8eeff' : '#fff0c9', fog: false }));
+  const sb = new THREE.Mesh(new THREE.CircleGeometry(9, 32), new THREE.MeshBasicMaterial({ color: '#fff0c9', fog: false }));
   sb.position.set(-190, 52, 0); sb.rotation.y = Math.PI / 2; g.add(sb);
   if (m.snow) {
     const a = new Float32Array(2400 * 3); for (let i = 0; i < 2400; i++) { a[i * 3] = (Math.random() - .5) * 60; a[i * 3 + 1] = Math.random() * 16; a[i * 3 + 2] = (Math.random() - .5) * 64; }
@@ -198,6 +219,62 @@ function chimes(dt) {
     const q = Math.floor((chimePhase() - CHIME.dark + 1) / .5);
     if (q !== bellAt) { bellAt = q; if (q >= 0 && q <= 2) { tone(392, 388, 1.7, .4); tone(784, 780, 1.1, .16); tone(1080, 1070, .7, .08); if (q === 0) say('Бьют куранты! Сейчас погаснет свет', 1.4); } }
   }
+}
+// ---------- дракон ----------
+const dragon = (() => {
+  const g = new THREE.Group(), sk = mat('#b3382c', { flatShading: true }), be = mat('#e0a24a', { flatShading: true }), wm = mat('#8c2430', { side: THREE.DoubleSide, flatShading: true }), hn = mat('#f0e6cf');
+  const add = (p, geo, m, x, y, z, rx = 0, rz = 0) => { const q = new THREE.Mesh(geo, m); q.position.set(x, y, z); q.rotation.set(rx, 0, rz); p.add(q); return q; };
+  // смотрит вдоль +z
+  add(g, new THREE.SphereGeometry(1, 10, 8), sk, 0, 0, 0).scale.set(1.15, 1.05, 2.3); add(g, new THREE.SphereGeometry(.9, 9, 7), be, 0, -.35, .2).scale.set(.95, .85, 1.95);
+  const neck = new THREE.Group(); neck.position.set(0, .4, 1.9); g.add(neck);
+  for (let i = 0; i < 5; i++) { add(neck, new THREE.SphereGeometry(.56 - i * .05, 8, 6), sk, 0, i * .3, i * .52); add(neck, new THREE.ConeGeometry(.13, .5, 4), hn, 0, i * .3 + .62, i * .52 - .1, -.3); }
+  const head = new THREE.Group(); head.position.set(0, 1.45, 2.9); neck.add(head);
+  add(head, new THREE.BoxGeometry(.85, .62, 1), sk, 0, 0, 0); add(head, new THREE.BoxGeometry(.62, .3, 1), sk, 0, .02, .85); const jaw = add(head, new THREE.BoxGeometry(.56, .16, .95), be, 0, -.26, .75, .3);
+  for (const q of [-1, 1]) { add(head, new THREE.ConeGeometry(.13, .95, 6), hn, q * .32, .5, -.5, -1); add(head, new THREE.SphereGeometry(.12, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe23f' }), q * .4, .16, .32); add(g, new THREE.CylinderGeometry(.2, .3, 1, 6), sk, q * .7, -1, -.6, .7); }
+  const tail = []; for (let i = 0; i < 8; i++) tail.push(add(g, new THREE.SphereGeometry(.62 - i * .065, 7, 5), sk, 0, .1, -2 - i * .72)); add(tail[7], new THREE.ConeGeometry(.45, .9, 4), hn, 0, 0, -.5, -Math.PI / 2);
+  for (let i = 0; i < 5; i++) add(g, new THREE.ConeGeometry(.17, .6, 4), hn, 0, 1.15 - Math.abs(i - 2) * .06, 1.4 - i * .75, -.35);
+  const wings = [-1, 1].map(q => {
+    const a = new THREE.Group(), b = new THREE.Group(), tri = v => { const x = new THREE.BufferGeometry(); x.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); x.computeVertexNormals(); return new THREE.Mesh(x, wm); };
+    a.position.set(q * .8, .6, .5); a.add(tri([0, 0, .9, q * 3.4, 0, 1.2, 0, 0, -1.7, q * 3.4, 0, 1.2, q * 3.2, 0, -2.2, 0, 0, -1.7])); b.position.set(q * 3.4, 0, 0); b.add(tri([0, 0, 1.2, q * 3.6, 0, -.6, q * -.2, 0, -2.2, q * 3.6, 0, -.6, q * 1.7, 0, -2.8, q * -.2, 0, -2.2])); add(a, new THREE.CylinderGeometry(.1, .15, 3.4, 5), sk, q * 1.7, 0, 1.05, 0, Math.PI / 2); a.add(b); g.add(a); return { a, b, q };
+  });
+  g.scale.setScalar(1.25); g.visible = false; scene.add(g);
+  const flame = new THREE.Group(), fm = ['#ff5a14', '#ff9a24', '#ffd84a'].map(c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .8, fog: false })), breath = [], fire = [];
+  for (let i = 0; i < 26; i++) { const q = new THREE.Mesh(new THREE.IcosahedronGeometry(.5, 0), fm[i % 3]); flame.add(q); breath.push(q); }
+  for (let i = 0; i < 30; i++) { const q = new THREE.Mesh(new THREE.ConeGeometry(.34, 1.5, 6), fm[i % 3]); flame.add(q); fire.push(q); }
+  scene.add(flame); flame.visible = false;
+  const zone = new THREE.Mesh(new THREE.PlaneGeometry(DRAGON.half * 2, 4.6), new THREE.MeshBasicMaterial({ color: '#ff2a12', transparent: true, opacity: .4, depthWrite: false, fog: false })); zone.rotation.x = -Math.PI / 2; zone.visible = false; scene.add(zone);
+  return { g, neck, head, jaw, tail, wings, flame, breath, fire, zone };
+})();
+// налёт: k — номер, phi — секунды от начала огня (до нуля предупреждение)
+function raid() {
+  if (!M().dragon || !G || G.over || G.pre > 0) return null; const f = G.tau - G.hide; if (f < DRAGON.first - 1.5) return null;
+  const k = Math.max(0, Math.floor((f - DRAGON.first + 1.5) / DRAGON.every)), q = rng(G.seed + G.n * 131 + k * 17); q();
+  return { k, phi: f - DRAGON.first - k * DRAGON.every - DRAGON.warn, x: (q() - .5) * 20, dir: q() < .5 ? -1 : 1 };
+}
+let roared = -1, dragPos = new THREE.Vector3(0, 40, 90), dragPrev = new THREE.Vector3(), dragTo = new THREE.Vector3();
+function dragonStep(dt) {
+  const D = dragon, on = !!M().dragon; D.g.visible = on; if (!on) { D.zone.visible = D.flame.visible = false; return; }
+  const R = raid(), att = R && R.phi < 4.5, def = G ? 1 - shooter() : 0, warn = R && R.phi > -DRAGON.warn && R.phi < 0, burn = R && R.phi >= 0 && R.phi < DRAGON.burn;
+  if (att) { const p = R.phi - .8; dragTo.copy(toWorld(def, R.x + p * 8 * R.dir, 5.4 + p * p * 1.2, -10)); }
+  else { const a = clock * .28; dragTo.set(Math.cos(a) * 55, 25 + Math.sin(a * 2.3) * 4, Math.sin(a) * 46); }
+  dragPrev.copy(dragPos); dragPos.lerp(dragTo, Math.min(1, dt * (att ? 5 : 1.1))); D.g.position.copy(dragPos);
+  const vx = dragPos.x - dragPrev.x, vz = dragPos.z - dragPrev.z; if (Math.hypot(vx, vz) > .001) { const y = Math.atan2(vx, vz); D.g.rotation.y += Math.atan2(Math.sin(y - D.g.rotation.y), Math.cos(y - D.g.rotation.y)) * Math.min(1, dt * 4); }
+  const fl = Math.sin(clock * (att ? 7 : 3.4)); for (const w of D.wings) { w.a.rotation.z = w.q * (.15 + fl * .55); w.b.rotation.z = w.q * (-.1 + Math.sin(clock * (att ? 7 : 3.4) - .9) * .55); }
+  D.tail.forEach((t, i) => { t.position.x = Math.sin(clock * 2.2 - i * .5) * i * .09; }); D.neck.rotation.x += ((burn ? .75 : 0) - D.neck.rotation.x) * Math.min(1, dt * 6); D.jaw.rotation.x = burn || warn ? .75 : .2;
+  D.zone.visible = !!(warn || burn); if (D.zone.visible) { D.zone.position.copy(toWorld(def, R.x, .05, LINE)); D.zone.material.opacity = warn ? .62 + Math.sin(clock * 12) * .25 : .6; }
+  D.flame.visible = !!burn;
+  if (burn) {
+    D.g.updateMatrixWorld(true); const m = D.head.localToWorld(new THREE.Vector3(0, -.1, 1.3)), z = toWorld(def, R.x, .4, LINE);
+    D.breath.forEach((q, i) => { const u = (i / 26 + clock * 1.8) % 1; q.position.lerpVectors(m, z, u); q.position.x += Math.sin(i * 7 + clock * 9) * u * 1.7; q.position.y += Math.cos(i * 5 + clock * 8) * u * .5; q.scale.setScalar(.4 + u * 2.3); });
+    D.fire.forEach((q, i) => { q.position.copy(toWorld(def, R.x + ((i * .618) % 1 - .5) * DRAGON.half * 1.9, .55, LINE - 1.1 + (i % 5) * .55)); q.scale.setScalar(.7 + Math.abs(Math.sin(clock * 11 + i * 2)) * .75); });
+  }
+  if (G) burrowWin.forEach((w, i) => w.forEach((m, j) => m.color.set(i === def && G.P[def].inB && (G.P[def].x > 0) === !!j ? '#ffd23f' : '#4a5a55')));
+  if (!R) return;
+  const id = G.n * 100 + R.k;
+  if (warn && roared !== id) { roared = id; tone(210, 60, 1.3, .55); tone(150, 48, 1.5, .4); noise(900, 1.4, .5, 'bandpass'); say(def === me ? 'Дракон! Бегите из красной полосы!' : 'Дракон летит на соперника!', 2.3); }
+  if (burn && G.burnSnd !== id) { G.burnSnd = id; noise(1400, 2, .6); }
+  const p = G.P[def];
+  if (R.phi > .25 && R.phi < DRAGON.burn && owns(def) && G.burnt !== id && !p.inB && Math.abs(p.x - R.x) < DRAGON.half) { G.burnt = id; const d = Math.min(DRAGON.dmg, p.hp - 1); p.hp -= d; if (def === me) { say('Огонь дракона −' + d, 1.8); hitSound(false); flash(); } }
 }
 let landOf = -1;
 function setMap(i) { mapId = MAPS[i] ? i : 1; for (const l of [men, decoys]) l.forEach((m, k) => m.cloth.color.set((M().cloth || ['#5f7350', '#7a4f3f'])[k])); if (landOf !== mapId) { landOf = mapId; landscape(); } }
@@ -246,13 +323,13 @@ function makeWall(side, w, r) {
 function buildWalls(seed) {
   for (const l of walls) for (const w of l) { w.g.parent.remove(w.g); w.g.traverse(o => o.geometry && o.geometry.dispose()); w.tex.dispose(); w.m.dispose(); if (w.idm) w.idm.dispose(); }
   const r = rng(seed), lay = [], m = M();
-  let x = -XMAX + r() * 1.5, k = Math.floor(r() * 3);
+  let x = -WX() + r() * 1.5, k = Math.floor(r() * 3);
   if (m.steps) {
     const gifts = [['#c8322f', '#ffd23f'], ['#2f8f58', '#fff1f1'], ['#7a3fc0', '#ffd23f'], ['#2766c4', '#ffffff']], fl = r() < .5 ? -1 : 1; let gi = Math.floor(r() * 4);
     for (const [c, st, w, h] of [[-14.2, 'snowman', 1.5, 2.29], [-9.2, 'ice', 2.2, 2.3], [-4.8, 'gift', 2, 2.3], [0, 'gift', 2, 2.35], [4.8, 'ice', 2.1, 2.25], [9.2, 'gift', 2, 2.35], [14.2, 'gift', 2, 2.25]]) {
       const X = c * fl + (r() - .5) * .9, o = { x: X, x0: X, d: ROW, w, h, k: { gift: 0, ice: 1, snowman: 2 }[st], style: st, ph: 0 }; if (st === 'gift') { [o.color, o.ribbon] = gifts[gi++ % 4]; } lay.push(o);
     }
-  } else while (x < XMAX - 1.5) { const w = Math.min(m.w[0] + r() * m.w[1], XMAX - x), t = k % 3; lay.push({ x: x + w / 2, x0: x + w / 2, d: ROW, w, h: m.h[t], k: t, ph: r() * 6.28 }); x += w + m.gap[0] + r() * m.gap[1]; k += 1 + Math.floor(r() * 2); }
+  } else while (x < WX() - 1.5) { const w = Math.min(m.w[0] + r() * m.w[1], WX() - x), t = k % 3; lay.push({ x: x + w / 2, x0: x + w / 2, d: ROW, w, h: m.h[t], k: t, ph: r() * 6.28 }); x += w + m.gap[0] + r() * m.gap[1]; k += 1 + Math.floor(r() * 2); }
   walls = [0, 1].map(s => lay.map(o => { const w = { ...o }; makeWall(s, w, rng(seed + o.x * 99 | 0)); return w; }));
 }
 // стенки на заводе ездят; время хода общее для обоих планшетов
@@ -399,7 +476,7 @@ const joy = { x: 0, y: 0 }, keys = {};
 const owns = s => bot || s === me;
 const send = m => { if (net) net.send(G ? { ...m, s: G.seed } : m); };
 // временные эффекты защитника; next — заготовки на свой ход, act — действуют сейчас
-const calm = () => ({ smokeT: 0, smokeX: 0, ghostT: 0, shoes: false, slowT: 0, forceT: 0, decoy: null, noDecoy: false });
+const calm = () => ({ smokeT: 0, smokeX: 0, ghostT: 0, shoes: false, slowT: 0, forceT: 0, decoy: null, noDecoy: false, bu: [0, 0], inB: false });
 const newP = () => ({ hp: 100, armor: false, ammo: 0, x: 0, d: LINE, yaw: Math.PI, stance: 0, moving: false, ay: 0, ap: 0, nest: 0, nx: 0, net: null, next: {}, act: {}, rush: false, ...calm() });
 
 function startMatch(seed, map, o) {
@@ -434,7 +511,7 @@ function spawnItems(side) {
   while (ks.length < N) { const q = opt.kinds.slice(); if (q.includes('less')) q.push('less', 'less'); for (let i = q.length; i-- > 1;) { const j = Math.floor(Math.random() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; } ks.push(...q); }
   if (M().steps) { const b = ks.findIndex(k => ['power', 'thermal', 'armor', 'med', 'less'].includes(k)); if (b > 0) [ks[0], ks[b]] = [ks[b], ks[0]]; }
   for (let tries = 0; l.length < N && tries < 600; tries++) {
-    const topB = M().steps && !l.length && tries < 100, x = topB ? (Math.random() - .5) * 4.4 : (Math.random() - .5) * 2 * (XMAX - 1.5), d = LINE;
+    const topB = M().steps && !l.length && tries < 100, x = topB ? (Math.random() - .5) * 4.4 : (Math.random() - .5) * 2 * (WX() - 1.5), d = LINE;
     if (walls[side].some(w => Math.abs(d - w.d) < .6 && Math.abs(x - w.x) < w.w / 2 + .5)) continue;
     if (l.some(i => Math.abs(i.x - x) < gap) || !topB && Math.abs(x - G.P[side].x) < 2.5) continue;
     if (tries < 400 && !NESTS.some(n => clear(side, n, x, .4 + hAt(x), d))) continue;
@@ -472,6 +549,10 @@ function trace(s, ay, ap) {
   const def = 1 - s, o = eyeOf(G.P[s]), v = dirOf(ay, ap); let t = 90, r = {};
   if (v.y < 0) { const g = -o.y / v.y; if (g < t && o.d + v.d * g > 0) { t = g; r = { ground: 1 }; } }
   if (M().steps) for (let d = STEP_D; d < STEP_END; d += .04) { const q = (d - o.d) / v.d; if (q >= t) break; if (o.y + v.y * q < hAt(o.x + v.x * q)) { t = q; r = { ground: 1 }; break; } }
+  if (M().burrow) for (const q of [-1, 1]) { // холм норы пулю не пропускает
+    const X = (o.x - q * M().burrow) / BURROW.rx, Y = o.y / BURROW.ry, D = (o.d - LINE) / BURROW.rd, a = v.x / BURROW.rx, b = v.y / BURROW.ry, c = v.d / BURROW.rd, A = a * a + b * b + c * c, B = X * a + Y * b + D * c, C = X * X + Y * Y + D * D - 1, S = B * B - A * C;
+    if (S > 0) { const k = (-B - Math.sqrt(S)) / A; if (k > 0 && k < t) { t = k; r = { ground: 1 }; } }
+  }
   const w = traceWalls(def, o, v, t);
   men[def].root.updateMatrixWorld(true);
   const O = toWorld(def, o.x, o.y, o.d); ray.set(O, new THREE.Vector3(v.x * sgn(def), v.y, v.d * sgn(def)).normalize());
@@ -492,7 +573,7 @@ function seenCount() {
   for (const m of man.meshes) swap(m, idMat[PARTS.indexOf(m.userData.part)]);
   man.petals.children.forEach(m => swap(m, idMat[0]));
   for (const w of walls[me]) { if (!w.idm) w.idm = new THREE.MeshBasicMaterial({ color: '#000', map: w.tex, alphaTest: .5, side: THREE.DoubleSide, fog: false }); for (const o of w.g.children) swap(o, o.material === w.m ? w.idm : blackMat); }
-  [man.gun, men[1 - me].root, decoys[0].root, decoys[1].root, smokes[0], smokes[1], beam, spot, glint, snow, ...items.map(i => i.g), ...fx.map(f => f.m)].forEach(hide);
+  [man.gun, men[1 - me].root, decoys[0].root, decoys[1].root, smokes[0], smokes[1], beam, spot, glint, snow, dragon.g, dragon.zone, ...items.map(i => i.g), ...fx.map(f => f.m)].forEach(hide);
   const vis = man.root.visible; man.root.visible = true;
   eyeCam.position.copy(toWorld(1 - me, G.P[1 - me].nx, EYE, SHOOT_D)); eyeCam.lookAt(toWorld(me, p.x, hAt(p.x) + .95, p.d));
   renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(eyeRT); renderer.render(scene, eyeCam); renderer.readRenderTargetPixels(eyeRT, 0, 0, EYE_PX, EYE_PX, eyeBuf); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = true;
@@ -535,10 +616,11 @@ function giftHit(def, m) {
   if (ITEM[m.gift]) items.push(makeItem(def, { k: m.gift, x: w.x, d: LINE }));
   if (big) { w.gone = G.n + 1; w.g.visible = false; tone(300, 90, .5, .35); }
 }
+function flash() { $('hurt').style.transition = 'none'; $('hurt').style.opacity = 1; setTimeout(() => { $('hurt').style.transition = ''; $('hurt').style.opacity = 0; }, 60); }
 function hurt(side, part, pw) {
   const p = G.P[side]; let d = DMG[part]; if (pw) d = Math.ceil(d * 1.5); if (p.armor) { d = Math.ceil(d / 2); p.armor = false; }
   p.hp = Math.max(0, p.hp - d);
-  if (side === me) { say(PART[part] + ' −' + d); $('hurt').style.transition = 'none'; $('hurt').style.opacity = 1; setTimeout(() => { $('hurt').style.transition = ''; $('hurt').style.opacity = 0; }, 60); }
+  if (side === me) { say(PART[part] + ' −' + d); flash(); }
   if (p.hp <= 0) { send({ t: 'dead' }); finish(side); }
 }
 function finish(loser) {
@@ -576,17 +658,23 @@ function tickFx(side, dt) {
   const d = p.decoy; if (d) {
     // убегает прочь от хозяина, потом ходит туда-сюда вдали от места появления
     d.x += d.dir * d.v * dt; const far = (d.x - d.x0) * d.out;
-    if (Math.abs(d.x) > XMAX - .5 && d.dir * d.x > 0 || d.dir === d.out && far > 7) d.dir = -d.dir; else if (d.dir !== d.out && far < 2.5) d.dir = Math.abs(d.x + d.out) < XMAX - .5 ? d.out : d.dir;
-    if (Math.abs(d.x) > XMAX) { d.x = clamp(d.x, -XMAX, XMAX); d.dir = d.x > 0 ? -1 : 1; }
+    if (Math.abs(d.x) > WX() - .5 && d.dir * d.x > 0 || d.dir === d.out && far > 7) d.dir = -d.dir; else if (d.dir !== d.out && far < 2.5) d.dir = Math.abs(d.x + d.out) < WX() - .5 ? d.out : d.dir;
+    if (Math.abs(d.x) > WX()) { d.x = clamp(d.x, -WX(), WX()); d.dir = d.x > 0 ? -1 : 1; }
     if (d.stance !== 2 && !pose(d.stance).fun) d.yaw += (d.dir * Math.PI / 2 - d.yaw) * Math.min(1, dt * 8);
   }
 }
 const inSmoke = p => p.smokeT > 0 && Math.abs(p.x - p.smokeX) < 1.7;
 
 /* ---------- движение ---------- */
+const maxX = (p, right) => M().burrow && p.bu[right] >= BURROW.time ? BURROW.edge - .15 : XMAX;
+function burrows(side, dt) {
+  const p = G.P[side]; if (!M().burrow || !owns(side)) return;
+  const q = p.x > 0 ? 1 : 0; p.inB = Math.abs(p.x) > BURROW.edge && p.bu[q] < BURROW.time;
+  if (p.inB && G.pre <= 0) { p.bu[q] += dt; if (p.bu[q] >= BURROW.time) { p.inB = false; p.x = (q ? 1 : -1) * (BURROW.edge - .2); if (side === me) { say('Хозяин норы вас выгнал!', 2); tone(500, 160, .4, .25); } } }
+}
 function moveDef(side, jx, dt) {
   const p = G.P[side]; p.moving = Math.abs(jx) > .2; if (!p.moving) return;
-  p.x = clamp(p.x + clamp(jx, -1, 1) * pose(p.stance).v * (G.pre > 0 || p.shoes ? 2 : 1) * (p.slowT > 0 ? .35 : 1) * dt, -XMAX, XMAX);
+  p.x = clamp(p.x + clamp(jx, -1, 1) * pose(p.stance).v * (G.pre > 0 || p.shoes ? 2 : 1) * (p.slowT > 0 ? .35 : 1) * dt, -maxX(p, 0), maxX(p, 1));
   p.face = jx < 0 ? -1 : 1;
   if (G.pre <= 0) items.forEach((it, i) => { if (!it.gone && it.side === side && Math.hypot(it.x - p.x, it.d - p.d) < .75) { const ks = Object.keys(BOX), b = it.k === 'box' ? ks[Math.floor(Math.random() * ks.length)] : it.k === 'fix' ? chooseHoles(side) : undefined; pick(i, b); send({ t: 'pick', n: G.n, i, b }); } });
 }
@@ -600,6 +688,7 @@ function turn(p, m, dt) {
 }
 function botDefend(s, dt) {
   const p = G.P[s], b = G.bot; b.t -= dt;
+  const R = raid(); if (R && R.phi < DRAGON.burn && Math.abs(p.x - R.x) < DRAGON.half + .6) { const o = p.x > R.x ? 1 : -1, x = R.x + o * (DRAGON.half + 1); b.tx = Math.abs(x) < 14 ? x : R.x - o * (DRAGON.half + 1); b.st = 0; b.t = 3; }
   if (b.tx == null || b.t <= 0) {
     const it = G.pre <= 0 && items.filter(i => !i.gone && i.side === s)[0];
     if (it && Math.random() < .55) { b.tx = it.x; b.st = Math.random() < .5 ? 1 : 0; b.t = 14; }
@@ -634,7 +723,7 @@ function step(dt) {
   if (sayT > 0 && (sayT -= dt) <= 0) $('msg').classList.remove('on');
   recoil *= Math.exp(-dt * 6);
   if (snow) { const a = snow.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * (1.1 + i % 5 * .2); if (y < -4) y += 20; a.setY(i, y); a.setX(i, a.getX(i) + Math.sin(clock + i) * dt * .3); } a.needsUpdate = true; }
-  chimes(dt); Music.dim(isDark());
+  dragonStep(dt); chimes(dt); Music.dim(isDark());
   if (!G) { men.concat(decoys).forEach(m => m.root.visible = false); smokes.forEach(g => g.visible = false); beam.visible = spot.visible = glint.visible = false; return; }
   const s = shooter(), def = 1 - s, S = G.P[s], D = G.P[def];
   if (!G.over) {
@@ -642,6 +731,7 @@ function step(dt) {
     if (owns(def)) turn(D, men[def], dt);
     if (def === me) { let x = joy.x, y = joy.y; if (keys.a || keys.arrowleft) x = -1; if (keys.d || keys.arrowright) x = 1; if (keys.w || keys.arrowup) y = -1; if (keys.s || keys.arrowdown) y = 1; moveDef(me, x * Math.cos(look.y) - y * Math.sin(look.y), dt); }
     else if (bot) botDefend(def, dt);
+    burrows(def, dt);
     if (G.pre <= 0) { tickFx(def, dt); G.heatT -= dt; }
     if (G.pre > 0) { const was = Math.ceil(G.pre); G.pre -= dt; const nw = Math.ceil(G.pre); if (nw < was && nw > 0 && nw < 6) tickSound(nw, def === me); if (G.pre <= 0) { goSound(def === me); if (s === me) setZoom(zoom); say(s === me ? 'Огонь!' : 'Вас видно!', 1.2); } }
     else {
@@ -659,7 +749,7 @@ function step(dt) {
     if (!owns(i) && p.net) { const k = 1 - Math.exp(-dt * 10), q = p.net; p.x += (q.x - p.x) * k; p.d += (q.d - p.d) * k; p.yaw += Math.atan2(Math.sin(q.yaw - p.yaw), Math.cos(q.yaw - p.yaw)) * k; p.ay += (q.ay - p.ay) * k * .6; p.ap += (q.ap - p.ap) * k * .6; p.stance = POSES[q.stance] ? q.stance : 0; p.moving = q.moving; p.nest = q.nest; }
     if (!owns(i) && p.decoy && p.decoy.to) { const k = 1 - Math.exp(-dt * 10); p.decoy.x += (p.decoy.to[0] - p.decoy.x) * k; p.decoy.yaw += (p.decoy.to[1] - p.decoy.yaw) * k; }
     const tx = NESTS[p.nest], dx = tx - p.nx; p.nx += clamp(dx, -9 * dt, 9 * dt);
-    const sh = i === shooter() && !(G.over && G.loser === i), m = men[i]; m.root.visible = !(sh && i === me) && !(!sh && i !== me && (G.pre > 0 || p.ghostT > 0 || isDark()) && !G.over);
+    const sh = i === shooter() && !(G.over && G.loser === i), m = men[i]; m.root.visible = !(sh && i === me) && !(!sh && i !== me && (G.pre > 0 || p.ghostT > 0 || isDark()) && !G.over) && !(!sh && p.inB && !G.over);
     if (sh) { m.root.position.copy(toWorld(i, p.nx, 0, SHOOT_D + .3)); m.root.rotation.y = Math.PI - p.ay + (i ? Math.PI : 0); }
     else { m.root.position.copy(toWorld(i, p.x, hAt(p.x), p.d)); m.root.rotation.y = p.yaw + (i ? Math.PI : 0); }
     poseMan(m, p, sh, dt); if (!sh && i !== me) m.gun.visible = false; const cs = i === me; if (m.cs !== cs) { m.cs = cs; m.root.traverse(o => { if (o.isMesh) o.castShadow = cs; }); }
@@ -673,7 +763,7 @@ function step(dt) {
   items.forEach(i => { i.g.visible = G.pre <= 0; i.g.rotation.y += dt * 2; i.g.position.y = .45 + hAt(i.x) + Math.sin(clock * 3 + i.x) * .06; });
   const seeBeam = !G.over && shooter() !== me && G.pre <= 0; glint.visible = seeBeam; beam.visible = spot.visible = seeBeam && opt.laser;
   if (seeBeam) { const p = G.P[shooter()], r = trace(shooter(), p.ay, p.ap), a = toWorld(me, ...r.a), b = toWorld(me, ...(r.c || r.b)); beam.geometry.setFromPoints([a, b]); spot.position.copy(b); glint.position.copy(a); glint.scale.setScalar(1 + Math.sin(clock * 9) * .35); }
-  if (!bot && net && (netT += dt) > (net.slow ? .16 : .06)) { netT = 0; const p = G.P[me], r = v => Math.round(v * 1e4) / 1e4; send({ t: 'st', n: G.n, x: r(p.x), d: r(p.d), yaw: r(p.yaw), ay: r(p.ay), ap: r(p.ap), stance: p.stance, tau: r(G.tau), moving: p.moving, nest: p.nest, hp: p.hp, armor: p.armor, sh: G.shots, rs: G.P[1 - me].rush, gh: p.ghostT > 0, sm: p.smokeT > 0 ? r(p.smokeX) : null, dc: p.decoy ? [r(p.decoy.x), r(p.decoy.yaw), p.decoy.stance] : null }); }
+  if (!bot && net && (netT += dt) > (net.slow ? .16 : .06)) { netT = 0; const p = G.P[me], r = v => Math.round(v * 1e4) / 1e4; send({ t: 'st', n: G.n, x: r(p.x), d: r(p.d), yaw: r(p.yaw), ay: r(p.ay), ap: r(p.ap), stance: p.stance, tau: r(G.tau), moving: p.moving, nest: p.nest, hp: p.hp, armor: p.armor, sh: G.shots, rs: G.P[1 - me].rush, ib: p.inB, gh: p.ghostT > 0, sm: p.smokeT > 0 ? r(p.smokeX) : null, dc: p.decoy ? [r(p.decoy.x), r(p.decoy.yaw), p.decoy.stance] : null }); }
   if ((hudT += dt) > .1) { hudT = 0; hud(); }
 }
 function hud() {
@@ -683,7 +773,7 @@ function hud() {
   $('exMe').textContent = x(A); $('exEn').textContent = x(B);
   $('time').textContent = G.pre > 0 ? Math.ceil(G.pre) : Math.max(0, Math.ceil(G.t));
   $('rnd').textContent = 'Раунд ' + ((G.n >> 1) + 1) + ' · выстрелов: ' + G.shots;
-  if (shooter() !== me && !G.over) { const v = seenParts(), e = $('role'); const hid = isDark() ? 'Темно: вас совсем не видно' : A.ghostT > 0 ? 'Вы невидимы' : inSmoke(A) ? 'Вас скрывает дым' : ''; if (hid) v.length = 0; e.textContent = hid || (v.length === 4 ? 'Вас видно целиком' : v.length ? 'Видно: ' + v.join(', ') : 'Вас не видно'); e.style.color = v.length ? '#ff8a66' : '#9be08f'; }
+  if (shooter() !== me && !G.over) { const v = seenParts(), e = $('role'); const hid = A.inB ? 'Вы в норе: ещё ' + Math.max(0, Math.ceil(BURROW.time - A.bu[A.x > 0 ? 1 : 0])) + ' с' : isDark() ? 'Темно: вас совсем не видно' : A.ghostT > 0 ? 'Вы невидимы' : inSmoke(A) ? 'Вас скрывает дым' : ''; if (hid) v.length = 0; e.textContent = hid || (v.length === 4 ? 'Вас видно целиком' : v.length ? 'Видно: ' + v.join(', ') : 'Вас не видно'); e.style.color = v.length ? '#ff8a66' : '#9be08f'; }
   $('fire').classList.toggle('wait', G.pre > 0 || G.cool > 0 || G.shots < 1);
 }
 const cl = new THREE.Vector3(), look = { y: 0, h: 4.3 }; let camX = 0, snap = true, menuA = 0;
@@ -758,7 +848,7 @@ function rx(m) {
   if (!G || m.s !== G.seed) return; const en = 1 - me, P = G.P[en];
   if (m.t === 'st') {
     if (m.n > G.n) startTurn(m.n);
-    if (m.n === G.n) { P.net = m; P.hp = clamp(+m.hp || 0, 0, 100); P.armor = !!m.armor; if (m.rs && en !== shooter()) G.P[me].rush = true; P.ghostT = m.gh ? 1 : 0; P.smokeT = typeof m.sm === 'number' ? 1 : 0; P.smokeX = +m.sm || 0; if (!Array.isArray(m.dc) || P.noDecoy) P.decoy = null; else if (!P.decoy) P.decoy = { x: +m.dc[0] || 0, yaw: +m.dc[1] || 0, stance: POSES[m.dc[2]] ? m.dc[2] : 0 }; else P.decoy.to = m.dc; if (en === shooter()) { if (m.sh >= 0 && m.sh !== G.shots && Date.now() - lastPick > 700) { G.shots = m.sh | 0; if (G.shots > 0) G.endIn = -1; } } if (en === shooter() && Math.abs(m.tau - G.tau) > .25) G.tau = +m.tau || 0; if (P.hp <= 0) finish(en); }
+    if (m.n === G.n) { P.net = m; P.hp = clamp(+m.hp || 0, 0, 100); P.armor = !!m.armor; if (m.rs && en !== shooter()) G.P[me].rush = true; P.ghostT = m.gh ? 1 : 0; P.inB = !!m.ib; P.smokeT = typeof m.sm === 'number' ? 1 : 0; P.smokeX = +m.sm || 0; if (!Array.isArray(m.dc) || P.noDecoy) P.decoy = null; else if (!P.decoy) P.decoy = { x: +m.dc[0] || 0, yaw: +m.dc[1] || 0, stance: POSES[m.dc[2]] ? m.dc[2] : 0 }; else P.decoy.to = m.dc; if (en === shooter()) { if (m.sh >= 0 && m.sh !== G.shots && Date.now() - lastPick > 700) { G.shots = m.sh | 0; if (G.shots > 0) G.endIn = -1; } } if (en === shooter() && Math.abs(m.tau - G.tau) > .25) G.tau = +m.tau || 0; if (P.hp <= 0) finish(en); }
   }
   if (m.t === 'items' && Array.isArray(m.l)) { if (m.n > G.n) startTurn(m.n); if (m.n === G.n && shooter() === me && !items.length) setItems(en, m.l.filter(i => ITEM[i.k])); }
   if (m.t === 'pick' && m.n === G.n && items[m.i] && !items[m.i].gone) { const hp = P.hp; pick(m.i, m.b); P.hp = hp; }
@@ -813,5 +903,5 @@ $('bShare').onclick = async () => {
 };
 pickMap(choice);
 const h = location.hash.slice(1); if (/^\d{5}$/.test(h)) { $('inp').value = h; history.replaceState(null, '', location.pathname + location.search); join(h); }
-if (window.__test) window.__t = { Music, get ac() { return ac; }, punch, hAt, isDark, get night() { return night; }, chooseHoles, get opt() { return opt; }, pick, decoys, smokes, setItems, beam, spot, spawnItems, stepOnly: step, get map() { return mapId; }, men, seenParts, seenCount, trace, get G() { return G; }, get me() { return me; }, get walls() { return walls; }, get items() { return items; }, fire, clear, eyeOf, setZoom };
+if (window.__test) window.__t = { dragon, raid, Music, get ac() { return ac; }, punch, hAt, isDark, get night() { return night; }, chooseHoles, get opt() { return opt; }, pick, decoys, smokes, setItems, beam, spot, spawnItems, stepOnly: step, get map() { return mapId; }, men, seenParts, seenCount, trace, get G() { return G; }, get me() { return me; }, get walls() { return walls; }, get items() { return items; }, fire, clear, eyeOf, setZoom };
 requestAnimationFrame(frame);
