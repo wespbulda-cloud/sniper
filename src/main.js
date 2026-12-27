@@ -178,6 +178,12 @@ addEventListener('pointerup', audio);
 function noise(f, dur, vol, type = 'lowpass') { if (!ac) return; const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime; s.buffer = nb; b.type = type; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(f / 8, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); s.connect(b).connect(g).connect(ac.destination); s.start(t); s.stop(t + dur); }
 function tone(f, f2, dur, vol) { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); }
 
+// попадание: стрелку звонкий сигнал (в голову тройной и выше), раненому глухой удар
+function hitSound(mine, head) {
+  if (mine) (head ? [1320, 1760, 2640] : [990, 1485]).forEach((f, i) => setTimeout(() => { tone(f, f * .995, .4, .4); tone(f * 2.76, f * 2.7, .16, .14); }, 200 + i * 100));
+  else setTimeout(() => { tone(190, 45, .35, .8); noise(500, .25, .6); }, 120);
+}
+
 /* ---------- состояние ---------- */
 let G = null, me = 0, bot = false, conn = null, peer = null, isHost = false, zoom = 1, lastRx = 0;
 const joy = { x: 0, y: 0 }, keys = {};
@@ -270,7 +276,7 @@ function applyShot(m) {
   noise(2600, .7, .7); tone(150, 40, .25, .5);
   if (m.wall != null) { punch(def, m.wall, m.u, m.v); burst(b, '#a8937c', 16); setTimeout(() => noise(1200, .3, .35, 'bandpass'), 90); if (s === me) say('В стену'); }
   else if (m.part) {
-    burst(b, '#b3342a', 8, 2); tone(420, 140, .2, .3);
+    burst(b, '#b3342a', 8, 2); hitSound(s === me, m.part === 'head');
     if (s === me) say(PART[m.part] + '!');
     if (owns(def)) hurt(def, m.part);
   } else { burst(b, '#c58f63', 8, 2); if (s === me) say('Мимо'); }
