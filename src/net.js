@@ -9,7 +9,7 @@ export class Net {
   // role: 'h' создал игру, 'j' вошёл по коду
   constructor(code, role, on) {
     Object.assign(this, { on, id: Math.random().toString(36).slice(2, 12), other: null, seq: 0, got: 0, dead: false, up: false });
-    const base = 'snajper-duel-v9/' + code + '/'; this.inT = base + role; this.outT = base + (role === 'h' ? 'j' : 'h');
+    const base = 'snajper-duel-v10/' + code + '/'; this.inT = base + role; this.outT = base + (role === 'h' ? 'j' : 'h');
     this.links = (window.__brokers || BROKERS).map(url => ({ url, ws: null, ok: false, rx: 0 }));
     this.links.forEach(l => this.dial(l));
     this.timer = setInterval(() => this.tick(), 2500);
