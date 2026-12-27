@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Net } from './net.js';
+import { Music } from './music.js';
 
 const $ = id => document.getElementById(id);
 const GAP = 17, ROW = 3, LINE = 4.15, THICK = .18, HIDE = 5, HOLE = .3;
@@ -371,11 +372,19 @@ const glint = new THREE.Mesh(new THREE.SphereGeometry(.16, 10, 8), new THREE.Mes
 
 /* ---------- звук ---------- */
 let ac, nb;
-function audio() { if (!ac) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ac = new A(); nb = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } if (ac.state !== 'running') ac.resume(); }
+function audio() { if (!ac) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ac = new A(); nb = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; Music.init(ac, nb); } if (ac.state !== 'running') ac.resume(); }
 addEventListener('pointerup', audio);
 function noise(f, dur, vol, type = 'lowpass') { if (!ac) return; const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime; s.buffer = nb; b.type = type; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(f / 8, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); s.connect(b).connect(g).connect(ac.destination); s.start(t); s.stop(t + dur); }
 function tone(f, f2, dur, vol) { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); }
 
+// сигнал своей очереди: защитнику тревожная сирена, стрелку спокойный сигнал
+function turnSound(hide) {
+  if (hide) { for (let i = 0; i < 3; i++) setTimeout(() => { tone(480, 980, .2, .4); tone(485, 990, .2, .2); }, i * 230); try { navigator.vibrate && navigator.vibrate([140, 80, 140, 80, 140]); } catch (e) { } }
+  else { tone(330, 330, .22, .25); setTimeout(() => tone(247, 247, .35, .25), 200); }
+}
+// отсчёт: у защитника громкие щелчки, выше и двойные к концу; у стрелка тихие
+function tickSound(n, hide) { if (hide) { const f = [0, 1320, 1180, 1050, 930][n] || 930; tone(f, f, .09, .45); if (n <= 2) setTimeout(() => tone(f, f, .09, .4), 160); } else tone(420, 420, .06, .16); }
+function goSound(hide) { if (hide) { tone(880, 220, .6, .45); noise(1800, .4, .25); } else { noise(3200, .06, .5, 'bandpass'); setTimeout(() => { noise(2200, .07, .55, 'bandpass'); tone(660, 660, .3, .3); }, 130); } }
 // попадание: стрелку звонкий сигнал (в голову тройной и выше), раненому глухой удар
 function hitSound(mine, head) {
   if (mine) (head ? [1320, 1760, 2640] : [990, 1485]).forEach((f, i) => setTimeout(() => { tone(f, f * .995, .4, .4); tone(f * 2.76, f * 2.7, .16, .14); }, 200 + i * 100));
@@ -411,7 +420,7 @@ function startTurn(n) {
   for (const o of [p, q]) { if (o.forceT > 0) o.stance = o.keep || 0; Object.assign(o, calm()); o.act = {}; } p.act = p.next; p.next = {}; G.heatT = p.act.thermal ? 3 : 0;
   joy.x = joy.y = 0; look.y = 0; look.h = 4.3; moveKnob(); setItems(1 - s, []); G.bot = { t: 0, tx: null };
   if (owns(1 - s)) { const l = spawnItems(1 - s); setItems(1 - s, l); send({ t: 'items', n, l }); }
-  const mine = s === me; zoom = 1; setZoom(1);
+  const mine = s === me; zoom = 1; setZoom(1); turnSound(!mine); Music.play(mapId, n >> 1);
   $('shootUI').hidden = !mine; $('defUI').hidden = mine; stanceUI();
   $('role').style.color = ''; $('role').textContent = mine ? 'Вы стреляете' : 'Прячьтесь';
   say(mine ? 'Соперник прячется. Ваших патронов: ' + G.shots : 'Прячьтесь! ' + HIDE + ' секунд вас не видно', HIDE - .5);
@@ -521,7 +530,7 @@ function hurt(side, part, pw) {
   if (p.hp <= 0) { send({ t: 'dead' }); finish(side); }
 }
 function finish(loser) {
-  if (G.over) return; G.over = true; G.loser = loser; G.P[loser].hp = 0; G.P[loser].stance = 2;
+  if (G.over) return; G.over = true; Music.stop(); G.loser = loser; G.P[loser].hp = 0; G.P[loser].stance = 2;
   const g = G; setTimeout(() => { if (G !== g) return; $('hud').hidden = $('scope').hidden = $('dot').hidden = true; show('end', loser === me ? 'Поражение' : 'Победа'); $('endT').textContent = loser === me ? 'Соперник оказался точнее. Реванш?' : 'Соперник выбит на раунде ' + ((g.n >> 1) + 1) + '.'; }, 1800);
 }
 let lastPick = 0;
@@ -612,7 +621,7 @@ function step(dt) {
   if (sayT > 0 && (sayT -= dt) <= 0) $('msg').classList.remove('on');
   recoil *= Math.exp(-dt * 6);
   if (snow) { const a = snow.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * (1.1 + i % 5 * .2); if (y < -4) y += 20; a.setY(i, y); a.setX(i, a.getX(i) + Math.sin(clock + i) * dt * .3); } a.needsUpdate = true; }
-  chimes(dt);
+  chimes(dt); Music.dim(isDark());
   if (!G) { men.concat(decoys).forEach(m => m.root.visible = false); smokes.forEach(g => g.visible = false); beam.visible = spot.visible = glint.visible = false; return; }
   const s = shooter(), def = 1 - s, S = G.P[s], D = G.P[def];
   if (!G.over) {
@@ -621,7 +630,7 @@ function step(dt) {
     if (def === me) { let x = joy.x, y = joy.y; if (keys.a || keys.arrowleft) x = -1; if (keys.d || keys.arrowright) x = 1; if (keys.w || keys.arrowup) y = -1; if (keys.s || keys.arrowdown) y = 1; moveDef(me, x * Math.cos(look.y) - y * Math.sin(look.y), dt); }
     else if (bot) botDefend(def, dt);
     if (G.pre <= 0) { tickFx(def, dt); G.heatT -= dt; }
-    if (G.pre > 0) { G.pre -= dt; if (G.pre <= 0) { if (s === me) setZoom(zoom); say(s === me ? 'Огонь!' : 'Вас видно!', 1.2); } }
+    if (G.pre > 0) { const was = Math.ceil(G.pre); G.pre -= dt; const nw = Math.ceil(G.pre); if (nw < was && nw > 0) tickSound(nw, def === me); if (G.pre <= 0) { goSound(def === me); if (s === me) setZoom(zoom); say(s === me ? 'Огонь!' : 'Вас видно!', 1.2); } }
     else {
       if (G.endIn < 0) G.t -= dt; G.cool -= dt;
       if (bot && s !== me) botShoot(s, dt);
@@ -713,7 +722,7 @@ for (const t of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventLi
 /* ---------- меню и связь ---------- */
 function show(id, title = 'Снайпер') { $('menu').hidden = false; for (const x of ['home', 'wait', 'end']) $(x).hidden = x !== id; $('ttl').textContent = title; $('stat').textContent = ''; }
 const stat = t => $('stat').textContent = t;
-function leave(msg) { if (net) { if (net.other) net.send({ t: 'bye' }); net.close(); } net = null; G = null; bot = false; $('hud').hidden = $('scope').hidden = $('dot').hidden = true; show('home'); stat(msg || ''); }
+function leave(msg) { if (net) { if (net.other) net.send({ t: 'bye' }); net.close(); } net = null; G = null; Music.stop(); bot = false; $('hud').hidden = $('scope').hidden = $('dot').hidden = true; show('home'); stat(msg || ''); }
 const newSeed = () => 1 + Math.floor(Math.random() * 1e9);
 let since = 0;
 function host() {
@@ -772,6 +781,12 @@ function pickMap(i) {
   document.querySelectorAll('#maps button').forEach(b => { const on = +b.dataset.m === i; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); });
   if (!G) { setMap(i); buildWalls(20261227 + i); }
 }
+// громкость музыки: ползунок в меню и кнопка в бою
+let mus = 6, musOn = true; try { const o = JSON.parse(localStorage.getItem('sniper-music')); if (o) { mus = clamp(+o.v || 0, 0, 10); musOn = o.on !== false; } } catch (e) { }
+function showMusic(save) { $('mvol').value = mus; Music.volume(musOn ? mus / 10 : 0); $('mbtn').textContent = musOn && mus > 0 ? 'Музыка: да' : 'Музыка: нет'; if (save) try { localStorage.setItem('sniper-music', JSON.stringify({ v: mus, on: musOn })); } catch (e) { } }
+$('mvol').oninput = () => { mus = +$('mvol').value; musOn = true; showMusic(1); };
+$('mbtn').onclick = () => { if (musOn && mus > 0) musOn = false; else { musOn = true; if (!mus) mus = 6; } showMusic(1); };
+showMusic();
 document.querySelectorAll('#maps button').forEach(b => b.onclick = () => pickMap(+b.dataset.m));
 $('bHost').onclick = host;
 $('bJoin').onclick = () => join($('inp').value.trim());
@@ -785,5 +800,5 @@ $('bShare').onclick = async () => {
 };
 pickMap(choice);
 const h = location.hash.slice(1); if (/^\d{5}$/.test(h)) { $('inp').value = h; history.replaceState(null, '', location.pathname + location.search); join(h); }
-if (window.__test) window.__t = { punch, hAt, isDark, get night() { return night; }, chooseHoles, get opt() { return opt; }, pick, decoys, smokes, setItems, beam, spot, spawnItems, stepOnly: step, get map() { return mapId; }, men, seenParts, trace, get G() { return G; }, get me() { return me; }, get walls() { return walls; }, get items() { return items; }, fire, clear, eyeOf, setZoom };
+if (window.__test) window.__t = { Music, get ac() { return ac; }, punch, hAt, isDark, get night() { return night; }, chooseHoles, get opt() { return opt; }, pick, decoys, smokes, setItems, beam, spot, spawnItems, stepOnly: step, get map() { return mapId; }, men, seenParts, trace, get G() { return G; }, get me() { return me; }, get walls() { return walls; }, get items() { return items; }, fire, clear, eyeOf, setZoom };
 requestAnimationFrame(frame);
