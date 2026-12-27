@@ -17,7 +17,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ffd38a;outline-offse
 #scope{position:fixed;inset:0;pointer-events:none;--r:min(43vh,46vw);background:radial-gradient(circle at 50% 50%,transparent calc(var(--r) - 3px),#0b0a0b var(--r))}
 #scope svg{position:absolute;left:50%;top:50%;width:calc(var(--r)*2);height:calc(var(--r)*2);transform:translate(-50%,-50%)}
 #dot{position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;border:2px solid #ffb347;pointer-events:none}
-#hud{position:fixed;inset:0;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#hud{position:fixed;inset:0;pointer-events:none;background:linear-gradient(#0009,#0000 110px);padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 .top{display:flex;justify-content:space-between;gap:14px;align-items:flex-start}
 .pl{width:min(34vw,300px);text-shadow:0 1px 3px #000}
 .pl.r{text-align:right}
@@ -40,8 +40,13 @@ button:focus-visible,input:focus-visible{outline:3px solid #ffd38a;outline-offse
 #zoom{right:max(20px,env(safe-area-inset-right));bottom:max(166px,calc(env(safe-area-inset-bottom) + 150px));display:flex;gap:8px}#zoom .btn{min-width:62px;padding:8px}
 #joy{left:max(26px,env(safe-area-inset-left));bottom:max(30px,env(safe-area-inset-bottom));width:158px;height:158px;border-radius:50%;background:#1d1a1c88;border:2px solid #f6ead955;touch-action:none}
 #joy i{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px;border-radius:50%;background:#f6ead9cc;pointer-events:none}
-#st{right:max(22px,env(safe-area-inset-right));bottom:max(30px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
-#st .btn{min-width:124px}
+#st{right:max(18px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#st .btn{min-width:98px;min-height:54px;padding:6px 8px;font-size:15px}
+#maps{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px;margin:0 0 14px}
+#maps button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:1px;padding:6px;border-radius:12px;background:#0006;box-shadow:inset 0 0 0 2px #f6ead944;touch-action:pan-y;line-height:1.2}
+#maps button.sel{box-shadow:inset 0 0 0 3px #ffb347}
+#maps i{width:100%;height:38px;border-radius:7px;margin-bottom:4px;background:linear-gradient(var(--c),var(--c)) 26% 100%/24% 62% no-repeat,linear-gradient(var(--c),var(--c)) 78% 100%/20% 38% no-repeat,linear-gradient(var(--a) 62%,var(--b) 62%)}
+#maps span{font-size:13px;font-weight:500;color:#e3d3bd}
 #menu{position:fixed;inset:0;overflow:auto;display:flex;background:linear-gradient(90deg,#1d1a1cf2 0,#1d1a1cd0 48%,#1d1a1c22);touch-action:pan-y}
 .box{margin:auto auto auto 0;width:min(560px,100%);padding:32px max(28px,env(safe-area-inset-right)) 32px max(34px,env(safe-area-inset-left))}
 h1{font-size:clamp(46px,9vw,84px);line-height:.95;margin:0 0 12px;text-wrap:balance}
@@ -57,7 +62,7 @@ input{font:inherit;font-size:24px;width:150px;min-height:56px;border-radius:12px
 ul{margin:0 0 14px;padding-left:20px;font-weight:500}li{margin:4px 0;max-width:46ch}
 #err{position:fixed;left:0;right:0;bottom:0;padding:14px 20px;background:#c8412b;color:#fff;z-index:9}
 summary{padding:10px 0;cursor:pointer}
-@media(max-height:480px){#joy{width:128px;height:128px}#fire{width:92px;height:92px}#st .btn{min-height:46px}.btn{min-height:48px}#zoom{bottom:138px}}
+@media(max-height:480px){#joy{width:128px;height:128px}#fire{width:92px;height:92px}#st .btn{min-height:42px}.btn{min-height:48px}#zoom{bottom:138px}}
 </style>
 </head>
 <body>
@@ -78,7 +83,7 @@ summary{padding:10px 0;cursor:pointer}
  </div>
  <div id="defUI" hidden>
   <div class="ctl" id="joy"><i></i></div>
-  <div class="ctl" id="st"><button class="btn" data-s="0">Стоя</button><button class="btn" data-s="1">Присесть</button><button class="btn" data-s="2">Лечь</button></div>
+  <div class="ctl" id="st"></div>
  </div>
 </div>
 <div id="menu"><div class="box">
@@ -92,7 +97,7 @@ summary{padding:10px 0;cursor:pointer}
    <li>Пуля пробивает стену и оставляет дыру. Если за стеной человек, это попадание. Стена прячет, но не спасает.</li>
    <li>Голова −60, корпус −35, ноги −20, руки −15. Всего 100 жизней.</li>
    <li>Перед стрельбой у защитника есть 5 секунд: стрелок его не видит, а ходит он вдвое быстрее. Бонусы появляются, когда разрешена стрельба.</li>
-   <li>Защитник ходит медленно, может присесть или лечь. Он видит красный луч: туда смотрит стрелок. Ведите пальцем справа, чтобы повернуть камеру.</li>
+   <li>Защитник ходит медленно, может присесть, лечь или встать в одну из смешных поз. Он видит красный луч: туда смотрит стрелок. Ведите пальцем справа, чтобы повернуть камеру.</li>
    <li>Стрелок целится, водя пальцем в любом месте экрана.</li>
    <li>Бонусы для защитника: патрон на свой ход, аптечка +20, бронежилет (следующее попадание вдвое слабее).</li>
   </ul></details>
@@ -104,8 +109,10 @@ summary{padding:10px 0;cursor:pointer}
  </div>
  <div id="end" hidden><p id="endT"></p><div class="row"><button class="big" id="bAgain">Ещё раз</button><button class="big alt" id="bHome">В меню</button></div></div>
  <div id="stat" role="status"></div>
+ <p style="margin:6px 0 6px">Карта (выбирает тот, кто создаёт игру)</p>
+ <div id="maps"></div>
  <label id="sl">Скорость прицела <input type="range" id="sens" min="1" max="10" step="1"></label>
- <small>Версия 8</small>
+ <small>Версия 9</small>
 </div></div>
 <div id="err" role="alert" hidden></div>
 <script>/*BUNDLE*/</script>
