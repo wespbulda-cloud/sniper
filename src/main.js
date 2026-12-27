@@ -15,6 +15,10 @@ const MAPS = [
   { name: 'Завод', level: 'сложная', note: 'стенки ездят', xmax: 17, gap: [3.2, 1.2], w: [1.7, 1.2], h: [2.3, 1.45, 2.3], sky: '#b8b79f', fog: '#b5b39c', far: 150, hemi: ['#f2efdc', '#5b5a52', 1.7], sun: ['#ffe9b8', 2.1], ground: '#8b8b84', rock: '#6f6d68', water: '#59684a', wy: -14, decor: 'plant', style: 'metal', move: true, wall: ['#c2503a', '#2f7ea1', '#d39a2d'] },
 ];
 let mapId = 1, XMAX = 17;
+// Настройки боя: лазер и сколько бонусов выпадает за ход
+const DROP = { 1: { n: 1, gap: 5 }, 2: { n: 3, gap: 5 }, 3: { n: 6, gap: 3 } };
+const cleanOpt = o => ({ laser: !(o && o.laser === false), drop: o && DROP[o.drop] ? +o.drop : 2 });
+let opt = cleanOpt();
 const M = () => MAPS[mapId];
 // Позы. th, sh, ar, fo: [наклон вперёд, в сторону] для левой и правой; pts — высоты, куда целится бот
 const both = (x, z = 0) => [[x, z], [x, z]];
@@ -271,8 +275,8 @@ const owns = s => bot || s === me;
 const send = m => { if (net) net.send(G ? { ...m, s: G.seed } : m); };
 const newP = () => ({ hp: 100, armor: false, ammo: 0, x: 0, d: LINE, yaw: Math.PI, stance: 0, moving: false, ay: 0, ap: 0, nest: 0, nx: 0, net: null });
 
-function startMatch(seed, map) {
-  setMap(map);   buildWalls(seed);
+function startMatch(seed, map, o) {
+  setMap(map); opt = cleanOpt(o);   buildWalls(seed);
   const P = [newP(), newP()];
   const w = walls[0].filter(w => w.h > 2).sort((a, b) => Math.abs(a.x) - Math.abs(b.x))[0] || walls[0][0];
   for (const p of P) { p.x = w.x; }
@@ -297,12 +301,13 @@ function startTurn(n) {
 }
 function endTurn() { const n = G.n; send({ t: 'end', n }); startTurn(n + 1); }
 function spawnItems(side) {
-  const l = [], ks = ['ammo', Math.random() < .6 ? 'med' : 'armor', Math.random() < .5 ? 'ammo' : 'med'];
-  for (let tries = 0; l.length < 3 && tries < 300; tries++) {
+  const l = [], { n: N, gap } = DROP[opt.drop], pickK = () => { const q = Math.random(); return q < .5 ? 'ammo' : q < .8 ? 'med' : 'armor'; };
+  const ks = N === 1 ? [pickK()] : ['ammo', Math.random() < .6 ? 'med' : 'armor', Math.random() < .5 ? 'ammo' : 'med', 'ammo', 'med', 'armor'];
+  for (let tries = 0; l.length < N && tries < 600; tries++) {
     const x = (Math.random() - .5) * 2 * (XMAX - 1.5), d = LINE;
     if (walls[side].some(w => Math.abs(d - w.d) < .6 && Math.abs(x - w.x) < w.w / 2 + .5)) continue;
-    if (l.some(i => Math.abs(i.x - x) < 5) || Math.abs(x - G.P[side].x) < 2.5) continue;
-    if (tries < 200 && !NESTS.some(n => clear(side, n, x, .4, d))) continue;
+    if (l.some(i => Math.abs(i.x - x) < gap) || Math.abs(x - G.P[side].x) < 2.5) continue;
+    if (tries < 400 && !NESTS.some(n => clear(side, n, x, .4, d))) continue;
     l.push({ k: ks[l.length], x, d });
   }
   return l;
@@ -472,7 +477,7 @@ function step(dt) {
     poseMan(m, p, sh, dt); if (!sh && i !== me) m.gun.visible = false; const cs = i === me; if (m.cs !== cs) { m.cs = cs; m.root.traverse(o => { if (o.isMesh) o.castShadow = cs; }); }
   }
   items.forEach(i => { i.g.visible = G.pre <= 0; i.g.rotation.y += dt * 2; i.g.position.y = .45 + Math.sin(clock * 3 + i.x) * .06; });
-  const seeBeam = !G.over && shooter() !== me && G.pre <= 0; beam.visible = spot.visible = glint.visible = seeBeam;
+  const seeBeam = !G.over && shooter() !== me && G.pre <= 0; glint.visible = seeBeam; beam.visible = spot.visible = seeBeam && opt.laser;
   if (seeBeam) { const p = G.P[shooter()], r = trace(shooter(), p.ay, p.ap), a = toWorld(me, ...r.a), b = toWorld(me, ...(r.c || r.b)); beam.geometry.setFromPoints([a, b]); spot.position.copy(b); glint.position.copy(a); glint.scale.setScalar(1 + Math.sin(clock * 9) * .35); }
   if (!bot && net && (netT += dt) > (net.slow ? .16 : .06)) { netT = 0; const p = G.P[me], r = v => Math.round(v * 1e4) / 1e4; send({ t: 'st', n: G.n, x: r(p.x), d: r(p.d), yaw: r(p.yaw), ay: r(p.ay), ap: r(p.ap), stance: p.stance, tau: r(G.tau), moving: p.moving, nest: p.nest, hp: p.hp, armor: p.armor }); }
   if ((hudT += dt) > .1) { hudT = 0; hud(); }
@@ -549,13 +554,13 @@ function join(code) {
   const n = net = new Net(code, 'j', { up() { if (net === n && !G) { stat('Ищу игру ' + code + '…'); n.send({ t: 'hello' }); } }, data: rx });
 }
 let map0 = 1;
-function begin(map = choice) { seed0 = newSeed(); map0 = MAPS[map] ? map : 1; net.send({ t: 'go', seed: seed0, map: map0 }); startMatch(seed0, map0); }
+function begin(map = choice, o = want) { seed0 = newSeed(); map0 = MAPS[map] ? map : 1; opt = cleanOpt(o); net.send({ t: 'go', seed: seed0, map: map0, o: opt }); startMatch(seed0, map0, opt); }
 function rx(m) {
   lastRx = Date.now();
   if (m.t === 'bye') return leave('Соперник вышел из игры.');
-  if (m.t === 'hello' && isHost) return G ? send({ t: 'go', seed: seed0, map: map0 }) : begin();
-  if (m.t === 'go' && !isHost) { const s = m.seed >>> 0; if (!G || G.seed !== s) startMatch(s, m.map); return; }
-  if (m.t === 'again' && isHost && G && G.over) return begin(m.map);
+  if (m.t === 'hello' && isHost) return G ? send({ t: 'go', seed: seed0, map: map0, o: opt }) : begin();
+  if (m.t === 'go' && !isHost) { const s = m.seed >>> 0; if (!G || G.seed !== s) startMatch(s, m.map, m.o); return; }
+  if (m.t === 'again' && isHost && G && G.over) return begin(m.map, m.o);
   if (!G || m.s !== G.seed) return; const en = 1 - me, P = G.P[en];
   if (m.t === 'st') {
     if (m.n > G.n) startTurn(m.n);
@@ -581,6 +586,10 @@ setInterval(() => {
 }, 1500);
 let choice = 1; try { const v = parseInt(localStorage.getItem('sniper-map')); if (MAPS[v]) choice = v; } catch (e) { }
 $('maps').innerHTML = MAPS.map((m, i) => `<button data-m="${i}" style="--a:${m.sky};--b:${m.ground};--c:${m.wall[0]}"><i></i><b>${m.name}</b><span>${m.level}${m.note ? ', ' + m.note : ''}</span></button>`).join('');
+let want = cleanOpt(); try { want = cleanOpt(JSON.parse(localStorage.getItem('sniper-opt'))); } catch (e) { }
+function showOpt() { document.querySelectorAll('.seg button').forEach(b => { const on = String(want[b.dataset.k]) === b.dataset.v; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); }); }
+document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { want = cleanOpt({ ...want, [b.dataset.k]: b.dataset.k === 'laser' ? b.dataset.v === 'true' : +b.dataset.v }); showOpt(); try { localStorage.setItem('sniper-opt', JSON.stringify(want)); } catch (e) { } });
+showOpt();
 function pickMap(i) {
   choice = i; try { localStorage.setItem('sniper-map', i); } catch (e) { }
   document.querySelectorAll('#maps button').forEach(b => { const on = +b.dataset.m === i; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); });
@@ -590,14 +599,14 @@ document.querySelectorAll('#maps button').forEach(b => b.onclick = () => pickMap
 $('bHost').onclick = host;
 $('bJoin').onclick = () => join($('inp').value.trim());
 $('inp').onkeydown = e => { if (e.key === 'Enter') join($('inp').value.trim()); };
-$('bBot').onclick = () => { leave(); bot = true; me = 0; startMatch(newSeed(), choice); };
+$('bBot').onclick = () => { leave(); bot = true; me = 0; startMatch(newSeed(), choice, want); };
 $('bCancel').onclick = $('bHome').onclick = () => leave();
-$('bAgain').onclick = () => { if (bot) startMatch(newSeed(), choice); else if (isHost) begin(); else { send({ t: 'again', map: choice }); stat('Начинаем…'); } };
+$('bAgain').onclick = () => { if (bot) startMatch(newSeed(), choice, want); else if (isHost) begin(); else { send({ t: 'again', map: choice, o: want }); stat('Начинаем…'); } };
 $('bShare').onclick = async () => {
   const url = location.href.split('#')[0] + '#' + $('code').textContent;
   try { if (navigator.share) await navigator.share({ title: 'Снайпер', url }); else { await navigator.clipboard.writeText(url); stat('Ссылка скопирована. Жду соперника…'); } } catch (e) { if (e.name !== 'AbortError') stat('Ссылка: ' + url); }
 };
 pickMap(choice);
 const h = location.hash.slice(1); if (/^\d{5}$/.test(h)) { $('inp').value = h; history.replaceState(null, '', location.pathname + location.search); join(h); }
-if (window.__test) window.__t = { stepOnly: step, get map() { return mapId; }, men, seenParts, trace, get G() { return G; }, get me() { return me; }, get walls() { return walls; }, get items() { return items; }, fire, clear, eyeOf, setZoom };
+if (window.__test) window.__t = { get opt() { return opt; }, beam, spot, spawnItems, stepOnly: step, get map() { return mapId; }, men, seenParts, trace, get G() { return G; }, get me() { return me; }, get walls() { return walls; }, get items() { return items; }, fire, clear, eyeOf, setZoom };
 requestAnimationFrame(frame);
