@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Net } from './net.js';
 import { Music } from './music.js';
 import { Scenery } from './scenery.js';
+import { makeBody } from './man.js';
 
 const $ = id => document.getElementById(id);
 const GAP = 17, ROW = 3, LINE = 4.15, THICK = .18, HIDE = 8, RUSH = 2, HOLE = .3;
@@ -10,11 +11,11 @@ const FOVS = [48, 14, 6.5];
 const DMG = { head: 60, torso: 35, leg: 20, arm: 15 };
 // Карты: gap и w — просветы и ширина стенок, h — высоты по кругу, move — стенки ездят
 const MAPS = [
-  { name: 'Пляж', level: 'простая', xmax: 13, gap: [1.2, .8], w: [3.4, 1.6], h: [2.3, 2.3, 1.45], order: [0, 2, 1], sky: '#8fd3ee', fog: '#c4e6ee', far: 260, hemi: ['#ffffff', '#c9a877', 2.1], sun: ['#fff3d6', 2.8], ground: '#ecd59a', rock: '#cdb48a', water: '#2fa7b8', wy: -7, decor: 'palm', style: 'wood', wall: ['#b98a55', '#a87848', '#c79a63'] },
-  { name: 'Каньон', level: 'простая', xmax: 17, gap: [1.7, 1.7], w: [2.1, 2.2], h: [2.25, 1.42, .85], sky: '#e9b98a', fog: '#dcae84', far: 230, scenic: true, hemi: ['#ffe6c8', '#6a4a44', 1.7], sun: ['#ffd9a0', 2.6], ground: '#c58f63', rock: '#a5674a', water: '#4f7f86', wy: -21, decor: 'mesa', style: 'brick', wall: ['#b9ab97', '#a8937c', '#b98768'] },
+  { name: 'Пляж', cloth: ['#c8352b', '#2b5fa6'], level: 'простая', xmax: 13, gap: [1.2, .8], w: [3.4, 1.6], h: [2.3, 2.3, 1.45], order: [0, 2, 1], sky: '#8fd3ee', fog: '#c4e6ee', far: 260, hemi: ['#ffffff', '#c9a877', 2.1], sun: ['#fff3d6', 2.8], ground: '#ecd59a', rock: '#cdb48a', water: '#2fa7b8', wy: -7, decor: 'palm', style: 'wood', wall: ['#b98a55', '#a87848', '#c79a63'] },
+  { name: 'Каньон', cloth: ['#2f62a8', '#6a35a0'], level: 'простая', xmax: 17, gap: [1.7, 1.7], w: [2.1, 2.2], h: [2.25, 1.42, .85], sky: '#e9b98a', fog: '#dcae84', far: 230, scenic: true, hemi: ['#ffe6c8', '#6a4a44', 1.7], sun: ['#ffd9a0', 2.6], ground: '#c58f63', rock: '#a5674a', water: '#4f7f86', wy: -21, decor: 'mesa', style: 'brick', wall: ['#b9ab97', '#a8937c', '#b98768'] },
   { name: 'Зима', level: 'средняя', xmax: 17, gap: [2.2, 1.8], w: [1.8, 1.7], h: [2.2, 1.35, .85], sky: '#c9d7e2', fog: '#d3dee6', far: 120, hemi: ['#eef5ff', '#8d9bb0', 2.1], sun: ['#fff1e0', 1.7], ground: '#eef3f7', rock: '#8794a3', water: '#7fa3b8', wy: -16, decor: 'pine', style: 'brick', cap: '#ffffff', snow: true, wall: ['#8b97a5', '#9a8f88', '#7f8fa3'] },
   { name: 'Логово дракона', level: 'сложная', note: 'дракон жжёт', xmax: 16.4, wx: 13.4, gap: [1.9, 1.5], w: [1.7, 1.5], h: [2.3, 1.45, 2.3], sky: '#b7cbe0', fog: '#c9d3d8', far: 190, cloth: ['#e0b11f', '#a3203a'], hemi: ['#ffffff', '#8a8f7a', 1.9], sun: ['#ffe2b0', 2.3], ground: '#8fae62', rock: '#9298a3', water: '#ff5a14', lava: true, wy: -13, decor: 'dragon', style: 'brick', dragon: true, burrow: 15.9, wall: ['#a9a89f', '#8d8c86', '#bdb7a3'] },
-  { name: 'Завод', level: 'сложная', note: 'стенки ездят', xmax: 17, gap: [3.2, 1.2], w: [1.7, 1.2], h: [2.3, 1.45, 2.3], sky: '#b8b79f', fog: '#b5b39c', far: 150, hemi: ['#f2efdc', '#5b5a52', 1.7], sun: ['#ffe9b8', 2.1], ground: '#8b8b84', rock: '#6f6d68', water: '#59684a', wy: -14, decor: 'plant', style: 'metal', move: true, wall: ['#c2503a', '#2f7ea1', '#d39a2d'] },
+  { name: 'Завод', cloth: ['#1d8a58', '#7a2fa0'], level: 'сложная', note: 'стенки ездят', xmax: 17, gap: [3.2, 1.2], w: [1.7, 1.2], h: [2.3, 1.45, 2.3], sky: '#b8b79f', fog: '#b5b39c', far: 150, hemi: ['#f2efdc', '#5b5a52', 1.7], sun: ['#ffe9b8', 2.1], ground: '#8b8b84', rock: '#6f6d68', water: '#59684a', wy: -14, decor: 'plant', style: 'metal', move: true, wall: ['#c2503a', '#2f7ea1', '#d39a2d'] },
   { name: 'Новый год', level: 'средняя', note: 'гаснет свет', xmax: 17, sky: '#a9c8f2', fog: '#cfe0f7', far: 135, cloth: ['#1f3fae', '#d3261f'], hemi: ['#ffffff', '#a9b8dc', 1.9], sun: ['#fff0d6', 1.9], ground: '#dde6f6', rock: '#8fa3cc', water: '#5f93c4', wy: -18, decor: 'newyear', style: 'gift', snow: true, chimes: true, steps: [[11.5, .4], [7, .4], [2.6, .4]], wall: ['#c8322f', '#a9d8ee', '#f4f7ff'] },
 ];
 // Куранты: через 13 секунд стрельбы свет гаснет на 5 секунд, и так каждые 18
@@ -32,17 +33,26 @@ const DROP = { 1: { n: 1, gap: 5 }, 2: { n: 3, gap: 5 }, 3: { n: 6, gap: 3 } };
 const cleanOpt = o => ({ laser: !(o && o.laser === false), drop: o && DROP[o.drop] ? +o.drop : 2, kinds: o && Array.isArray(o.kinds) ? KINDS.filter(k => o.kinds.includes(k)) : KINDS });
 let opt = cleanOpt();
 const M = () => MAPS[mapId];
-// Позы. th, sh, ar, fo: [наклон вперёд, в сторону] для левой и правой; pts — высоты, куда целится бот
+// Позы. th, sh, ar, fo: [наклон вперёд, в сторону] для левой и правой; rx, rz — наклон таза, tx, tz — корпуса, hx, hz — головы.
+// side — боком к стрелку, long — вытянута вдоль стены (не разворачиваемся), mir — зеркалится по направлению ходьбы, pts — куда целится бот.
+// Высоту таза и середину позы игра подбирает сама в fitPoses()
 const both = (x, z = 0) => [[x, z], [x, z]];
 const POSES = [
-  { name: 'Стоя', v: 1.5, hy: .92, tx: .06, th: both(0), sh: both(0), ar: both(-.75), fo: both(-.9), gun: 1, pts: [1.55, 1.2, .8] },
-  { name: 'Присесть', v: .8, hy: .48, tx: .2, th: both(-1.5), sh: both(1.55), ar: both(-.75), fo: both(-.9), gun: 1, pts: [1.1, .75, .4] },
-  { name: 'Лечь', v: .4, hy: .15, rx: 1.5, hx: -1.1, th: both(0), sh: both(0), ar: both(-2.9, .5), fo: both(0, -1.6), gun: 1, pts: [.2, .18, .15] },
+  { name: 'Стоя', v: 1.5, walk: .5, hy: .92, tx: .06, th: both(0), sh: both(0), ar: both(-.35, .1), fo: both(-.9), gun: 1, pts: [1.55, 1.2, .8] },
+  { name: 'Присесть', v: .8, walk: .3, hy: .48, tx: .2, th: both(-1.5), sh: both(1.55), ar: both(-.75), fo: both(-.9), gun: 1, pts: [1.1, .75, .4] },
+  { name: 'Лечь', v: .4, walk: .25, side: 1, long: 1, hy: .15, rx: 1.5, hx: -1.1, th: both(0), sh: both(0), ar: both(-2.9, .5), fo: both(0, -1.6), gun: 1, pts: [.2, .18, .15] },
   { name: 'Цапля', v: .9, fun: 1, hop: .16, hy: .92, th: [[-1.55, .1], [0, 0]], sh: [[2.2, 0], [0, 0]], ar: both(0, 1.6), fo: both(0, .25), flap: .3, pts: [1.65, 1.2, .9] },
-  { name: 'Цветочек', v: .7, fun: 1, sway: .16, hy: .92, th: both(0, -.12), sh: both(0), ar: both(0, 2.35), fo: both(0, .95), petals: 1, pts: [1.65, 1.2, .8] },
+  { name: 'Цветочек', v: .7, fun: 1, sway: .16, hy: .92, th: both(0, -.09), sh: both(0), ar: both(0, 2.35), fo: both(0, .95), petals: 1, pts: [1.65, 1.2, .8] },
   { name: 'Звезда', v: .9, fun: 1, sway: .1, hy: .78, th: both(0, .56), sh: both(0), ar: both(0, 2.05), fo: both(0), pts: [1.5, 1.1, .8] },
   { name: 'Шпагат', v: .3, fun: 1, hy: .17, th: both(0, 1.47), sh: both(0), ar: both(0, 1.55), fo: both(0), flap: .12, pts: [.9, .5, .3] },
   { name: 'Йога', v: .4, fun: 1, float: .05, hy: .24, th: both(-1.45, .8), sh: both(0, -2.25), ar: both(-.35, .45), fo: both(-.75, -.2), pts: [1, .6, .35] },
+  { name: 'Буква «зю»', v: .7, side: 1, walk: .16, mid: 1, tx: 1.95, hx: -1.15, th: both(-1.05, .05), sh: both(1.75), ar: both(.7, .3), fo: both(.1), pts: [.75, .55, .3] },
+  { name: 'Мостик', v: .3, side: 1, long: 1, walk: .08, mid: 1, rx: -1.57, tx: -.12, hx: -.75, th: both(.42, .1), sh: both(1.05), ar: both(1.8, .08), fo: both(-.2), pts: [.75, .6, .3] },
+  { name: 'Бублик', v: .5, fun: 1, mir: 1, mid: 1, rz: -.42, tz: 1.2, hz: .3, th: both(0, .02), sh: both(0), ar: [[0, -3.7], [0, 3.7]], fo: [[0, -.95], [0, .95]], sway: .04, pts: [1.4, 1, .5] },
+  { name: 'Струнка', v: 1.2, side: 1, walk: .14, th: both(0), sh: both(0), ar: both(.06, .02), fo: both(-.08), pts: [1.65, 1.2, .7] },
+  { name: 'Уголок', v: .35, side: 1, long: 1, walk: .06, mid: 1, tx: -.1, th: both(-1.52, .04), sh: both(0), ar: both(-.5, .1), fo: both(-.45), pts: [.8, .5, .12] },
+  { name: 'Берёзка', v: .25, side: 1, long: 1, mid: 1, rx: -2.98, tx: -.12, hx: 1.35, th: both(.1, .03), sh: both(0), ar: both(.55, .5), fo: both(-1.75, -.3), sway: .05, pts: [1.2, .7, .25] },
+  { name: 'Ласточка', v: .5, side: 1, long: 1, mid: 1, rx: 1.4, hx: -.95, th: [[-1.4, 0], [.1, 0]], sh: both(0), ar: both(0, 1.45), fo: both(0, .1), flap: .14, pts: [1, .85, .5] },
 ];
 const pose = i => POSES[i] || POSES[0];
 const PART = { head: 'Голова', torso: 'Корпус', leg: 'Нога', arm: 'Рука' };
@@ -371,44 +381,32 @@ function paintHole(w, u, v) {
 
 /* ---------- боец ---------- */
 function makeMan(color) {
-  const root = new THREE.Group(), hips = new THREE.Group(), cloth = mat(color), dark = mat('#38332f'), skin = mat('#d9a07c');
-  root.add(hips); const meshes = [];
-  const box = (p, a, b, c, m, y, part, z = 0) => { const q = new THREE.Mesh(new THREE.BoxGeometry(a, b, c), m); q.position.set(0, y, z); q.castShadow = true; q.userData.part = part; p.add(q); meshes.push(q); return q; };
+  const { cloth, root, hips, torso, head, limbs, meshes } = makeBody(color), dark = mat('#38332f');
   const grp = (p, x, y, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
-  const torso = grp(hips, 0, 0);
-  box(torso, .42, .56, .25, cloth, .3, 'torso'); box(torso, .36, .34, .13, dark, .34, 'torso', -.18);
-  const head = grp(torso, 0, .6); box(head, .2, .24, .22, skin, .13, 'head'); box(head, .27, .12, .3, dark, .25, 'head');
-  const petals = new THREE.Group(); petals.position.set(0, .15, -.04); torso.add(petals); petals.position.y = .75;
+  const petals = new THREE.Group(); petals.position.set(0, .69, -.03); torso.add(petals);
   for (let i = 0; i < 9; i++) { const q = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 8), mat(i % 2 ? '#f27aa8' : '#ffb3cf')), a = i / 9 * 6.283; q.scale.set(1, 1, .35); q.position.set(Math.cos(a) * .27, Math.sin(a) * .27, 0); petals.add(q); }
   petals.visible = false;
-  const limbs = [];
-  for (const s of [-1, 1]) {
-    const th = grp(hips, s * .12, 0); box(th, .17, .46, .19, cloth, -.21, 'leg');
-    const sh = grp(th, 0, -.44); box(sh, .14, .46, .16, dark, -.22, 'leg');
-    const ar = grp(torso, s * .28, .53); box(ar, .12, .32, .14, cloth, -.14, 'arm');
-    const fo = grp(ar, 0, -.29); box(fo, .1, .3, .11, skin, -.13, 'arm');
-    limbs.push({ th, sh, ar, fo, s });
-  }
   const gun = grp(torso, .1, .44, .32);
   const g1 = new THREE.Mesh(new THREE.BoxGeometry(.05, .08, 1.05), dark), g2 = new THREE.Mesh(new THREE.BoxGeometry(.05, .06, .26), dark);
   g1.position.z = .15; g2.position.set(0, .09, 0); gun.add(g1, g2);
   scene.add(root);
-  return { cloth, root, hips, torso, head, limbs, gun, petals, meshes, ph: 0, c: { hy: .92, rx: 0, tx: 0, hx: 0 }, l: limbs.map(() => ({ th: [0, 0], sh: [0, 0], ar: [0, 0], fo: [0, 0] })) };
+  return { cloth, root, hips, torso, head, limbs, gun, petals, meshes, ph: 0, long: 0, mf: 1, c: { hy: .92, rx: 0, tx: 0, hx: 0, rz: 0, tz: 0, hz: 0, ox: 0, oz: 0 }, l: limbs.map(() => ({ th: [0, 0], sh: [0, 0], ar: [0, 0], fo: [0, 0] })) };
 }
 function poseMan(m, p, shooting, dt) {
-  // лечь можно, только когда тело уже развёрнуто вдоль стены, иначе голова пройдёт сквозь неё
-  const lie = p.stance === 2 && Math.abs(Math.cos(p.yaw)) > .3;
-  const T = pose(shooting || lie ? 1 : p.stance), k = 1 - Math.exp(-dt * 9), c = m.c, mv = p.moving && !shooting;
+  // в длинную позу вдоль стены встаём, только когда тело уже развёрнуто, иначе голова пройдёт сквозь стену
+  const wait = pose(p.stance).long && Math.abs(Math.cos(p.yaw)) > .3;
+  const T = pose(shooting || wait ? 1 : p.stance), k = 1 - Math.exp(-dt * 9), c = m.c, mv = p.moving && !shooting;
   for (const q in c) c[q] += ((T[q] || 0) - c[q]) * k;
+  m.long += ((T.long ? 1 : 0) - m.long) * k; m.mf += ((T.mir && p.face < 0 ? -1 : 1) - m.mf) * k; const mf = m.mf;
   if (mv) m.ph += dt * 6.5;
-  const sw = mv && !T.fun ? Math.sin(m.ph) * [.5, .3, .25][POSES.indexOf(T)] : 0, wv = Math.sin(clock * 3.2);
+  const sw = mv && T.walk ? Math.sin(m.ph) * T.walk : 0, wv = Math.sin(clock * 3.2);
   m.hips.position.y = c.hy + (T.hop && mv ? Math.abs(Math.sin(m.ph)) * T.hop : 0) + (T.float ? (1 + wv) * T.float : 0);
-  m.hips.rotation.set(c.rx, 0, (T.sway || 0) * wv); m.torso.rotation.x = c.tx; m.head.rotation.x = c.hx;
+  m.hips.position.x = c.ox * mf; m.hips.position.z = c.oz; m.hips.rotation.set(c.rx, 0, c.rz * mf + (T.sway || 0) * wv); m.torso.rotation.set(c.tx, 0, c.tz * mf); m.head.rotation.set(c.hx, 0, c.hz * mf);
   m.limbs.forEach((l, i) => {
     const a = m.l[i], up = false;
     for (const q of ['th', 'sh', 'ar', 'fo']) for (const z of [0, 1]) a[q][z] += (T[q][i][z] - a[q][z]) * k;
-    l.th.rotation.set(a.th[0] + sw * l.s, 0, a.th[1] * l.s); l.sh.rotation.set(a.sh[0] + Math.max(0, -sw * l.s) * .8, 0, a.sh[1] * l.s);
-    l.ar.rotation.set(shooting ? -1.35 : a.ar[0] - sw * l.s * (up ? 1 : .3), 0, (a.ar[1] + (T.flap || 0) * wv) * l.s); l.fo.rotation.set(shooting ? -.2 : a.fo[0], 0, a.fo[1] * l.s);
+    l.th.rotation.set(a.th[0] + sw * l.s, 0, a.th[1] * l.s * mf); l.sh.rotation.set(a.sh[0] + Math.max(0, -sw * l.s) * .8, 0, a.sh[1] * l.s * mf);
+    l.ar.rotation.set(shooting ? -1.35 : a.ar[0] - sw * l.s * (up ? 1 : .3), 0, (a.ar[1] + (T.flap || 0) * wv) * l.s * mf); l.fo.rotation.set(shooting ? -.2 : a.fo[0], 0, a.fo[1] * l.s * mf);
   });
   m.gun.visible = shooting || !!T.gun; if (shooting) { m.gun.position.set(.1, .44, .32); m.gun.rotation.set(0, 0, 0); } else { m.gun.position.set(0, .22, -.29); m.gun.rotation.set(-Math.PI / 2, 0, 0); } m.petals.visible = !shooting && !!T.petals;
 }
@@ -674,7 +672,7 @@ function tickFx(side, dt) {
     d.x += d.dir * d.v * dt; const far = (d.x - d.x0) * d.out;
     if (Math.abs(d.x) > WX() - .5 && d.dir * d.x > 0 || d.dir === d.out && far > 7) d.dir = -d.dir; else if (d.dir !== d.out && far < 2.5) d.dir = Math.abs(d.x + d.out) < WX() - .5 ? d.out : d.dir;
     if (Math.abs(d.x) > WX()) { d.x = clamp(d.x, -WX(), WX()); d.dir = d.x > 0 ? -1 : 1; }
-    if (d.stance !== 2 && !pose(d.stance).fun) d.yaw += (d.dir * Math.PI / 2 - d.yaw) * Math.min(1, dt * 8);
+    if (!pose(d.stance).long && !pose(d.stance).fun) d.yaw += (d.dir * Math.PI / 2 - d.yaw) * Math.min(1, dt * 8);
   }
 }
 const inSmoke = p => p.smokeT > 0 && Math.abs(p.x - p.smokeX) < 1.7;
@@ -696,8 +694,8 @@ function moveDef(side, jx, dt) {
 /* ---------- бот ---------- */
 // лёжа не разворачиваемся, а отползаем назад; в смешных позах стоим лицом к стрелку
 function turn(p, m, dt) {
-  const lying = m.c.rx > .15; if (lying) return;
-  const ty = pose(p.stance).fun ? Math.PI : p.moving || p.stance === 2 ? (p.face || 1) * Math.PI / 2 : p.yaw;
+  if (m.long > .12) return; const T = pose(p.stance);
+  const ty = T.fun ? Math.PI : p.moving || T.side ? (p.face || 1) * Math.PI / 2 : p.yaw;
   p.yaw += Math.atan2(Math.sin(ty - p.yaw), Math.cos(ty - p.yaw)) * Math.min(1, dt * 8);
 }
 function botDefend(s, dt) {
@@ -706,10 +704,10 @@ function botDefend(s, dt) {
   if (b.tx == null || b.t <= 0) {
     const it = G.pre <= 0 && items.filter(i => !i.gone && i.side === s)[0];
     if (it && Math.random() < .55) { b.tx = it.x; b.st = Math.random() < .5 ? 1 : 0; b.t = 14; }
-    else { const c = walls[s].filter(w => !w.gone && Math.abs(w.x - p.x) < 11), w = c[Math.floor(Math.random() * c.length)]; b.tx = w.x + (Math.random() - .5) * w.w * .7; b.st = w.h - hAt(w.x) > 1.9 ? (Math.random() < .5 ? 0 : 3 + Math.floor(Math.random() * 3)) : w.h - hAt(w.x) > 1.3 ? 1 : 2; b.t = 7 + Math.random() * 6; }
+    else { const c = walls[s].filter(w => !w.gone && Math.abs(w.x - p.x) < 11), w = c[Math.floor(Math.random() * c.length)]; b.tx = w.x + (Math.random() - .5) * w.w * .7; b.st = w.h - hAt(w.x) > 1.9 ? [0, 0, 3, 4, 5, 11, 10][Math.floor(Math.random() * 7)] : w.h - hAt(w.x) > 1.3 ? [1, 1, 8, 12, 14][Math.floor(Math.random() * 5)] : [2, 9][Math.floor(Math.random() * 2)]; b.t = 7 + Math.random() * 6; }
   }
   const dx = b.tx - p.x;
-  if (Math.abs(dx) > .2) { p.stance = b.st === 2 ? 1 : b.st; moveDef(s, Math.sign(dx), dt); }
+  if (Math.abs(dx) > .2) { p.stance = pose(b.st).long ? 1 : b.st; moveDef(s, Math.sign(dx), dt); }
   else { p.moving = false; p.stance = b.st; b.t = Math.min(b.t, 5); }
 }
 function botShoot(s, dt) {
@@ -771,13 +769,13 @@ function step(dt) {
   for (const i of [0, 1]) {
     const p = G.P[i], d = p.decoy, m = decoys[i], g = smokes[i], heat = i === def && s === me && G.pre <= 0 && G.heatT > 0 && !G.over;
     men[i].heat.forEach(h => h.visible = heat);
-    m.root.visible = !!d && i === def && !G.over && (i === me || !isDark()); if (m.root.visible) { m.root.position.copy(toWorld(i, d.x, hAt(d.x), p.d)); m.root.rotation.y = d.yaw + (i ? Math.PI : 0); poseMan(m, { stance: d.stance || 0, moving: true, yaw: d.yaw }, false, dt); m.mark.visible = i === me; if (i !== me) m.gun.visible = false; if (m.cs !== (i === me)) { m.cs = i === me; m.root.traverse(o => { if (o.isMesh) o.castShadow = m.cs; }); } }
+    m.root.visible = !!d && i === def && !G.over && (i === me || !isDark()); if (m.root.visible) { m.root.position.copy(toWorld(i, d.x, hAt(d.x), p.d)); m.root.rotation.y = d.yaw + (i ? Math.PI : 0); poseMan(m, { stance: d.stance || 0, moving: true, yaw: d.yaw, face: d.yaw < 0 ? -1 : 1 }, false, dt); m.mark.visible = i === me; if (i !== me) m.gun.visible = false; if (m.cs !== (i === me)) { m.cs = i === me; m.root.traverse(o => { if (o.isMesh) o.castShadow = m.cs; }); } }
     g.visible = p.smokeT > 0 && i === def && !G.over; if (g.visible) { g.position.set(p.smokeX, hAt(p.smokeX), GAP + p.d); g.mt.opacity = i === me ? .35 : 1; g.mt.transparent = i === me; g.children.forEach(q => q.scale.setScalar(1 + Math.sin(clock * 1.6 + q.userData.a) * .07)); }
   }
   items.forEach(i => { i.g.visible = G.pre <= 0; i.g.rotation.y += dt * 2; i.g.position.y = .45 + hAt(i.x) + Math.sin(clock * 3 + i.x) * .06; });
   const seeBeam = !G.over && shooter() !== me && G.pre <= 0; glint.visible = seeBeam; beam.visible = spot.visible = seeBeam && opt.laser;
   if (seeBeam) { const p = G.P[shooter()], r = trace(shooter(), p.ay, p.ap), a = toWorld(me, ...r.a), b = toWorld(me, ...(r.c || r.b)); beam.geometry.setFromPoints([a, b]); spot.position.copy(b); glint.position.copy(a); glint.scale.setScalar(1 + Math.sin(clock * 9) * .35); }
-  if (!bot && net && (netT += dt) > (net.slow ? .16 : .06)) { netT = 0; const p = G.P[me], r = v => Math.round(v * 1e4) / 1e4; send({ t: 'st', n: G.n, x: r(p.x), d: r(p.d), yaw: r(p.yaw), ay: r(p.ay), ap: r(p.ap), stance: p.stance, tau: r(G.tau), moving: p.moving, nest: p.nest, hp: p.hp, armor: p.armor, sh: G.shots, rs: G.P[1 - me].rush, ib: p.inB, gh: p.ghostT > 0, sm: p.smokeT > 0 ? r(p.smokeX) : null, dc: p.decoy ? [r(p.decoy.x), r(p.decoy.yaw), p.decoy.stance] : null }); }
+  if (!bot && net && (netT += dt) > (net.slow ? .16 : .06)) { netT = 0; const p = G.P[me], r = v => Math.round(v * 1e4) / 1e4; send({ t: 'st', n: G.n, x: r(p.x), d: r(p.d), yaw: r(p.yaw), ay: r(p.ay), ap: r(p.ap), stance: p.stance, fc: p.face || 1, tau: r(G.tau), moving: p.moving, nest: p.nest, hp: p.hp, armor: p.armor, sh: G.shots, rs: G.P[1 - me].rush, ib: p.inB, gh: p.ghostT > 0, sm: p.smokeT > 0 ? r(p.smokeX) : null, dc: p.decoy ? [r(p.decoy.x), r(p.decoy.yaw), p.decoy.stance] : null }); }
   if ((hudT += dt) > .1) { hudT = 0; hud(); }
 }
 function hud() {
@@ -812,7 +810,7 @@ function fade(w, o) { if (w.m.opacity === o) return; for (const m of [w.m, w.em]
 function setZoom(z) { zoom = z; document.querySelectorAll('#zoom .btn').forEach(b => b.classList.toggle('sel', +b.dataset.z === z)); const on = G && !G.over && shooter() === me && G.pre <= 0; $('scope').hidden = !(on && z > 0); $('dot').hidden = !(on && z === 0); }
 function stanceUI() { document.querySelectorAll('#st .btn').forEach(b => b.classList.toggle('sel', +b.dataset.s === G.P[me].stance)); }
 document.querySelectorAll('#zoom .btn').forEach(b => b.onpointerdown = () => setZoom(+b.dataset.z));
-$('st').innerHTML = POSES.map((p, i) => `<button class="btn" data-s="${i}">${p.name}</button>`).join('');
+$('st').innerHTML = [...POSES.keys()].slice(3).concat([0, 1, 2]).map(i => `<button class="btn${i < 3 ? ' main' : ''}" data-s="${i}">${POSES[i].name}</button>`).join('');
 document.querySelectorAll('#st .btn').forEach(b => b.onpointerdown = () => { if (G && !G.over && !(G.P[me].forceT > 0)) { G.P[me].stance = +b.dataset.s; stanceUI(); } });
 $('fire').onpointerdown = e => { e.preventDefault(); audio(); fire(me); };
 let drag = null, sens = 1;
@@ -862,7 +860,7 @@ function rx(m) {
   if (!G || m.s !== G.seed) return; const en = 1 - me, P = G.P[en];
   if (m.t === 'st') {
     if (m.n > G.n) startTurn(m.n);
-    if (m.n === G.n) { P.net = m; P.hp = clamp(+m.hp || 0, 0, 100); P.armor = !!m.armor; if (m.rs && en !== shooter()) G.P[me].rush = true; P.ghostT = m.gh ? 1 : 0; P.inB = !!m.ib; P.smokeT = typeof m.sm === 'number' ? 1 : 0; P.smokeX = +m.sm || 0; if (!Array.isArray(m.dc) || P.noDecoy) P.decoy = null; else if (!P.decoy) P.decoy = { x: +m.dc[0] || 0, yaw: +m.dc[1] || 0, stance: POSES[m.dc[2]] ? m.dc[2] : 0 }; else P.decoy.to = m.dc; if (en === shooter()) { if (m.sh >= 0 && m.sh !== G.shots && Date.now() - lastPick > 700) { G.shots = m.sh | 0; if (G.shots > 0) G.endIn = -1; } } if (en === shooter() && Math.abs(m.tau - G.tau) > .25) G.tau = +m.tau || 0; if (P.hp <= 0) finish(en); }
+    if (m.n === G.n) { P.net = m; P.hp = clamp(+m.hp || 0, 0, 100); P.armor = !!m.armor; if (m.rs && en !== shooter()) G.P[me].rush = true; P.ghostT = m.gh ? 1 : 0; P.inB = !!m.ib; P.face = m.fc < 0 ? -1 : 1; P.smokeT = typeof m.sm === 'number' ? 1 : 0; P.smokeX = +m.sm || 0; if (!Array.isArray(m.dc) || P.noDecoy) P.decoy = null; else if (!P.decoy) P.decoy = { x: +m.dc[0] || 0, yaw: +m.dc[1] || 0, stance: POSES[m.dc[2]] ? m.dc[2] : 0 }; else P.decoy.to = m.dc; if (en === shooter()) { if (m.sh >= 0 && m.sh !== G.shots && Date.now() - lastPick > 700) { G.shots = m.sh | 0; if (G.shots > 0) G.endIn = -1; } } if (en === shooter() && Math.abs(m.tau - G.tau) > .25) G.tau = +m.tau || 0; if (P.hp <= 0) finish(en); }
   }
   if (m.t === 'items' && Array.isArray(m.l)) { if (m.n > G.n) startTurn(m.n); if (m.n === G.n && shooter() === me && !items.length) setItems(en, m.l.filter(i => ITEM[i.k])); }
   if (m.t === 'pick' && m.n === G.n && items[m.i] && !items[m.i].gone) { const hp = P.hp; pick(m.i, m.b); P.hp = hp; }
@@ -920,7 +918,17 @@ $('bShare').onclick = async () => {
   const url = location.href.split('#')[0] + '#' + $('code').textContent;
   try { if (navigator.share) await navigator.share({ title: 'Снайпер', url }); else { await navigator.clipboard.writeText(url); stat('Ссылка скопирована. Жду соперника…'); } } catch (e) { if (e.name !== 'AbortError') stat('Ссылка: ' + url); }
 };
+// ставим каждую позу ногами на землю и серединой на своё место
+(function fitPoses() {
+  const m = men[0], v = new THREE.Vector3(); m.root.position.set(0, 0, 0); m.root.rotation.set(0, 0, 0);
+  POSES.forEach((T, i) => {
+    T.hy = T.hy || .9; poseMan(m, { stance: i, yaw: Math.PI / 2, face: 1, moving: false }, false, 99); m.root.updateMatrixWorld(true);
+    let y = 9, x0 = 9, x1 = -9, z0 = 9, z1 = -9; for (const q of m.meshes) { const a = q.geometry.attributes.position; for (let k = 0; k < a.count; k += 2) { v.fromBufferAttribute(a, k).applyMatrix4(q.matrixWorld); y = Math.min(y, v.y); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); } }
+    T.hy -= y - .004; if (T.mid) { T.ox = -(x0 + x1) / 2; T.oz = -(z0 + z1) / 2; }
+  });
+  poseMan(m, { stance: 0, yaw: 0 }, false, 99);
+})();
 pickMap(choice);
 const h = location.hash.slice(1); if (/^\d{5}$/.test(h)) { $('inp').value = h; history.replaceState(null, '', location.pathname + location.search); join(h); }
-if (window.__test) window.__t = { scene, renderer, dragon, raid, Music, get ac() { return ac; }, punch, hAt, isDark, get night() { return night; }, chooseHoles, get opt() { return opt; }, pick, decoys, smokes, setItems, beam, spot, spawnItems, stepOnly: step, get map() { return mapId; }, men, seenParts, seenCount, trace, get G() { return G; }, get me() { return me; }, get walls() { return walls; }, get items() { return items; }, fire, clear, eyeOf, setZoom };
+if (window.__test) window.__t = { POSES, poseMan, scene, renderer, dragon, raid, Music, get ac() { return ac; }, punch, hAt, isDark, get night() { return night; }, chooseHoles, get opt() { return opt; }, pick, decoys, smokes, setItems, beam, spot, spawnItems, stepOnly: step, get map() { return mapId; }, men, seenParts, seenCount, trace, get G() { return G; }, get me() { return me; }, get walls() { return walls; }, get items() { return items; }, fire, clear, eyeOf, setZoom };
 requestAnimationFrame(frame);
