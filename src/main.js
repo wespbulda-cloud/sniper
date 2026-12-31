@@ -390,24 +390,38 @@ function makeMan(color) {
   const g1 = new THREE.Mesh(new THREE.BoxGeometry(.05, .08, 1.05), dark), g2 = new THREE.Mesh(new THREE.BoxGeometry(.05, .06, .26), dark);
   g1.position.z = .15; g2.position.set(0, .09, 0); gun.add(g1, g2);
   scene.add(root);
-  return { cloth, root, hips, torso, head, limbs, gun, petals, meshes, ph: 0, long: 0, mf: 1, c: { hy: .92, rx: 0, tx: 0, hx: 0, rz: 0, tz: 0, hz: 0, ox: 0, oz: 0 }, l: limbs.map(() => ({ th: [0, 0], sh: [0, 0], ar: [0, 0], fo: [0, 0] })) };
+  return { cloth, root, hips, torso, head, limbs, gun, petals, meshes, ph: 0, long: 0, mf: 1, e: 1, T: null, from: null, c: { hy: .92, rx: 0, tx: 0, hx: 0, rz: 0, tz: 0, hz: 0, ox: 0, oz: 0 }, l: limbs.map(() => ({ th: [0, 0], sh: [0, 0], ar: [0, 0], fo: [0, 0] })) };
+}
+const POSE_T = 1.3, gv = new THREE.Vector3();
+// пока поза меняется, держим тело на земле: самая нижняя точка касается пола
+function ground(m) {
+  m.root.updateMatrixWorld(true); const base = m.root.position.y; let low = 9;
+  const pt = (o, x, y, z, R) => { low = Math.min(low, gv.set(x, y, z).applyMatrix4(o.matrixWorld).y - base - R); };
+  for (const l of m.limbs) { pt(l.sh, 0, -.44, -.03, .05); pt(l.sh, 0, -.46, .13, .03); pt(l.sh, 0, 0, 0, .06); pt(l.fo, 0, -.38, 0, .02); pt(l.fo, 0, 0, 0, .05); }
+  pt(m.head, 0, .12, 0, .13); pt(m.torso, 0, .5, 0, .09); pt(m.hips, 0, 0, 0, .13);
+  m.hips.position.y -= low * Math.min(1, 6 * m.e * (1 - m.e)); m.root.updateMatrixWorld(true);
 }
 function poseMan(m, p, shooting, dt) {
   // в длинную позу вдоль стены встаём, только когда тело уже развёрнуто, иначе голова пройдёт сквозь стену
   const wait = pose(p.stance).long && Math.abs(Math.cos(p.yaw)) > .3;
-  const T = pose(shooting || wait ? 1 : p.stance), k = 1 - Math.exp(-dt * 9), c = m.c, mv = p.moving && !shooting;
-  for (const q in c) c[q] += ((T[q] || 0) - c[q]) * k;
-  m.long += ((T.long ? 1 : 0) - m.long) * k; m.mf += ((T.mir && p.face < 0 ? -1 : 1) - m.mf) * k; const mf = m.mf;
+  const T = pose(shooting || wait ? 1 : p.stance), c = m.c, mv = p.moving && !shooting;
+  // переход из позы в позу занимает POSE_T секунд, в прятках вдвое быстрее; тело при этом реально движется, и в него можно попасть
+  if (m.T !== T) { m.T = T; m.e = 0; m.from = { c: { ...c }, l: m.l.map(a => ({ th: [...a.th], sh: [...a.sh], ar: [...a.ar], fo: [...a.fo] })), long: m.long }; }
+  if (m.e < 1) m.e = Math.min(1, m.e + dt / (shooting ? .5 : G && G.pre > 0 ? POSE_T / 2 : POSE_T));
+  const e = m.e * m.e * (3 - 2 * m.e), to = (a, b) => a + (b - a) * e;
+  for (const q in c) c[q] = to(m.from.c[q], T[q] || 0);
+  m.long = to(m.from.long, T.long ? 1 : 0); m.mf += ((T.mir && p.face < 0 ? -1 : 1) - m.mf) * (1 - Math.exp(-dt * 4)); const mf = m.mf;
   if (mv) m.ph += dt * 6.5;
   const sw = mv && T.walk ? Math.sin(m.ph) * T.walk : 0, wv = Math.sin(clock * 3.2);
   m.hips.position.y = c.hy + (T.hop && mv ? Math.abs(Math.sin(m.ph)) * T.hop : 0) + (T.float ? (1 + wv) * T.float : 0);
   m.hips.position.x = c.ox * mf; m.hips.position.z = c.oz; m.hips.rotation.set(c.rx, 0, c.rz * mf + (T.sway || 0) * wv); m.torso.rotation.set(c.tx, 0, c.tz * mf); m.head.rotation.set(c.hx, 0, c.hz * mf);
   m.limbs.forEach((l, i) => {
     const a = m.l[i], up = false;
-    for (const q of ['th', 'sh', 'ar', 'fo']) for (const z of [0, 1]) a[q][z] += (T[q][i][z] - a[q][z]) * k;
+    for (const q of ['th', 'sh', 'ar', 'fo']) for (const z of [0, 1]) a[q][z] = to(m.from.l[i][q][z], T[q][i][z]);
     l.th.rotation.set(a.th[0] + sw * l.s, 0, a.th[1] * l.s * mf); l.sh.rotation.set(a.sh[0] + Math.max(0, -sw * l.s) * .8, 0, a.sh[1] * l.s * mf);
     l.ar.rotation.set(shooting ? -1.35 : a.ar[0] - sw * l.s * (up ? 1 : .3), 0, (a.ar[1] + (T.flap || 0) * wv) * l.s * mf); l.fo.rotation.set(shooting ? -.2 : a.fo[0], 0, a.fo[1] * l.s * mf);
   });
+  if (m.e < 1) ground(m);
   m.gun.visible = shooting || !!T.gun; if (shooting) { m.gun.position.set(.1, .44, .32); m.gun.rotation.set(0, 0, 0); } else { m.gun.position.set(0, .22, -.29); m.gun.rotation.set(-Math.PI / 2, 0, 0); } m.petals.visible = !shooting && !!T.petals;
 }
 const men = [makeMan('#5f7350'), makeMan('#7a4f3f')], decoys = [makeMan('#5f7350'), makeMan('#7a4f3f')];
@@ -488,7 +502,7 @@ const joy = { x: 0, y: 0 }, keys = {};
 const owns = s => bot || s === me;
 const send = m => { if (net) net.send(G ? { ...m, s: G.seed } : m); };
 // временные эффекты защитника; next — заготовки на свой ход, act — действуют сейчас
-const calm = () => ({ smokeT: 0, smokeX: 0, ghostT: 0, shoes: false, slowT: 0, forceT: 0, decoy: null, noDecoy: false, bu: [0, 0], inB: false });
+const calm = () => ({ want: null, smokeT: 0, smokeX: 0, ghostT: 0, shoes: false, slowT: 0, forceT: 0, decoy: null, noDecoy: false, bu: [0, 0], inB: false });
 const newP = () => ({ hp: 100, armor: false, ammo: 0, x: 0, d: LINE, yaw: Math.PI, stance: 0, moving: false, ay: 0, ap: 0, nest: 0, nx: 0, net: null, next: {}, act: {}, rush: false, ...calm() });
 
 function startMatch(seed, map, o) {
@@ -686,7 +700,7 @@ function burrows(side, dt) {
 }
 function moveDef(side, jx, dt) {
   const p = G.P[side]; p.moving = Math.abs(jx) > .2; if (!p.moving) return;
-  p.x = clamp(p.x + clamp(jx, -1, 1) * pose(p.stance).v * (G.pre > 0 || p.shoes ? 2 : 1) * (p.slowT > 0 ? .35 : 1) * dt, -maxX(p, 0), maxX(p, 1));
+  p.x = clamp(p.x + clamp(jx, -1, 1) * pose(p.stance).v * (men[side].e < 1 && G.pre <= 0 ? .6 : 1) * (G.pre > 0 || p.shoes ? 2 : 1) * (p.slowT > 0 ? .35 : 1) * dt, -maxX(p, 0), maxX(p, 1));
   p.face = jx < 0 ? -1 : 1;
   if (G.pre <= 0) items.forEach((it, i) => { if (!it.gone && it.side === side && Math.hypot(it.x - p.x, it.d - p.d) < .75) { const ks = Object.keys(BOX), b = it.k === 'box' ? ks[Math.floor(Math.random() * ks.length)] : it.k === 'fix' ? chooseHoles(side) : undefined; pick(i, b); send({ t: 'pick', n: G.n, i, b }); } });
 }
@@ -694,9 +708,10 @@ function moveDef(side, jx, dt) {
 /* ---------- бот ---------- */
 // лёжа не разворачиваемся, а отползаем назад; в смешных позах стоим лицом к стрелку
 function turn(p, m, dt) {
+  if (p.want != null && p.want !== p.stance && !(p.forceT > 0) && m.e >= 1) p.stance = p.want; if (p.want === p.stance) p.want = null;
   if (m.long > .12) return; const T = pose(p.stance);
   const ty = T.fun ? Math.PI : p.moving || T.side ? (p.face || 1) * Math.PI / 2 : p.yaw;
-  p.yaw += Math.atan2(Math.sin(ty - p.yaw), Math.cos(ty - p.yaw)) * Math.min(1, dt * 8);
+  p.yaw += Math.atan2(Math.sin(ty - p.yaw), Math.cos(ty - p.yaw)) * Math.min(1, dt * 5);
 }
 function botDefend(s, dt) {
   const p = G.P[s], b = G.bot; b.t -= dt;
@@ -808,16 +823,18 @@ function fade(w, o) { if (w.m.opacity === o) return; for (const m of [w.m, w.em]
 
 /* ---------- управление ---------- */
 function setZoom(z) { zoom = z; document.querySelectorAll('#zoom .btn').forEach(b => b.classList.toggle('sel', +b.dataset.z === z)); const on = G && !G.over && shooter() === me && G.pre <= 0; $('scope').hidden = !(on && z > 0); $('dot').hidden = !(on && z === 0); }
-function stanceUI() { document.querySelectorAll('#st .btn').forEach(b => b.classList.toggle('sel', +b.dataset.s === G.P[me].stance)); }
+function stanceUI() { document.querySelectorAll('#st .btn').forEach(b => b.classList.toggle('sel', +b.dataset.s === (G.P[me].want ?? G.P[me].stance))); }
 document.querySelectorAll('#zoom .btn').forEach(b => b.onpointerdown = () => setZoom(+b.dataset.z));
 $('st').innerHTML = [...POSES.keys()].slice(3).concat([0, 1, 2]).map(i => `<button class="btn${i < 3 ? ' main' : ''}" data-s="${i}">${POSES[i].name}</button>`).join('');
-document.querySelectorAll('#st .btn').forEach(b => b.onpointerdown = () => { if (G && !G.over && !(G.P[me].forceT > 0)) { G.P[me].stance = +b.dataset.s; stanceUI(); } });
+document.querySelectorAll('#st .btn').forEach(b => b.onpointerdown = () => { if (G && !G.over && !(G.P[me].forceT > 0)) { G.P[me].want = +b.dataset.s; stanceUI(); } });
 $('fire').onpointerdown = e => { e.preventDefault(); audio(); fire(me); };
 let drag = null, sens = 1;
 { const S = $('sens'), set = v => { S.value = v; sens = Math.pow(1.22, S.value - 5); }; let v = 5; try { v = +localStorage.getItem('sniper-sens') || 5; } catch (e) { } set(v); S.oninput = () => { set(S.value); try { localStorage.setItem('sniper-sens', S.value); } catch (e) { } }; }
 $('c').onpointerdown = e => { if (!drag) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { $('c').setPointerCapture(e.pointerId); } catch (_) { } } };
 $('c').onpointermove = e => {
   if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+  // планшет копит первые миллиметры движения и отдаёт их одним скачком: этот скачок пропускаем
+  if (!drag.go) { drag.go = true; if (e.pointerType === 'touch' && Math.hypot(dx, dy) > 3) return; }
   if (!G || G.over) return;
   if (shooter() !== me) { look.y += dx * 3.4 / Math.max(W, 600); look.h = clamp(look.h + dy * .012, 1.2, 8); return; }
   if (G.pre > 0) return;
