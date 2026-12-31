@@ -525,7 +525,7 @@ function startTurn(n) {
   for (const o of [p, q]) { if (o.forceT > 0) o.stance = o.keep || 0; Object.assign(o, calm()); o.act = {}; } p.act = p.next; p.next = {}; G.heatT = p.act.thermal ? 3 : 0;
   joy.x = joy.y = 0; look.y = 0; look.h = 4.3; moveKnob(); setItems(1 - s, []); G.bot = { t: 0, tx: null };
   if (owns(1 - s)) { const l = spawnItems(1 - s); setItems(1 - s, l); send({ t: 'items', n, l }); }
-  const mine = s === me; zoom = 1; setZoom(1); turnSound(!mine); Music.play(mapId, n >> 1);
+  const mine = s === me; holdDrop(); hv = 0; p.am = ctl === 'btn' || !mine; zoom = 1; setZoom(1); turnSound(!mine); Music.play(mapId, n >> 1);
   $('shootUI').hidden = !mine; $('defUI').hidden = mine; stanceUI();
   $('role').style.color = ''; $('role').textContent = mine ? 'Вы стреляете' : 'Прячьтесь';
   say(mine ? 'Соперник прячется. Ваших патронов: ' + G.shots : (G.hide === RUSH ? 'Спешка! Всего 2 секунды, прячьтесь!' : 'Прячьтесь! ' + G.hide + ' секунд вас не видно'), G.hide - .4);
@@ -650,7 +650,7 @@ function hurt(side, part, pw) {
   if (p.hp <= 0) { send({ t: 'dead' }); finish(side); }
 }
 function finish(loser) {
-  if (G.over) return; G.over = true; Music.stop(); G.loser = loser; G.P[loser].hp = 0; G.P[loser].stance = 2;
+  if (G.over) return; G.over = true; holdDrop(); Music.stop(); G.loser = loser; G.P[loser].hp = 0; G.P[loser].stance = 2;
   const g = G; setTimeout(() => { if (G !== g) return; $('hud').hidden = $('scope').hidden = $('dot').hidden = true; show('end', loser === me ? 'Поражение' : 'Победа'); $('endT').textContent = loser === me ? 'Соперник оказался точнее. Реванш?' : 'Соперник выбит на раунде ' + ((g.n >> 1) + 1) + '.'; }, 1800);
 }
 let lastPick = 0;
@@ -760,7 +760,7 @@ function step(dt) {
     else if (bot) botDefend(def, dt);
     burrows(def, dt);
     if (G.pre <= 0) { tickFx(def, dt); G.heatT -= dt; }
-    if (G.pre > 0) { const was = Math.ceil(G.pre); G.pre -= dt; const nw = Math.ceil(G.pre); if (nw < was && nw > 0 && nw < 6) tickSound(nw, def === me); if (G.pre <= 0) { goSound(def === me); if (s === me) setZoom(zoom); say(s === me ? 'Огонь!' : 'Вас видно!', 1.2); } }
+    if (G.pre > 0) { const was = Math.ceil(G.pre); G.pre -= dt; const nw = Math.ceil(G.pre); if (nw < was && nw > 0 && nw < 6) tickSound(nw, def === me); if (G.pre <= 0) { goSound(def === me); if (s === me) setZoom(zoom); say(s === me ? (ctl === 'hold' && G.n < 4 ? 'Коснитесь, наведите, отпустите' : 'Огонь!') : 'Вас видно!', 1.2); } }
     else {
       if (G.endIn < 0) G.t -= dt; G.cool -= dt;
       if (bot && s !== me) botShoot(s, dt);
@@ -788,9 +788,9 @@ function step(dt) {
     g.visible = p.smokeT > 0 && i === def && !G.over; if (g.visible) { g.position.set(p.smokeX, hAt(p.smokeX), GAP + p.d); g.mt.opacity = i === me ? .35 : 1; g.mt.transparent = i === me; g.children.forEach(q => q.scale.setScalar(1 + Math.sin(clock * 1.6 + q.userData.a) * .07)); }
   }
   items.forEach(i => { i.g.visible = G.pre <= 0; i.g.rotation.y += dt * 2; i.g.position.y = .45 + hAt(i.x) + Math.sin(clock * 3 + i.x) * .06; });
-  const seeBeam = !G.over && shooter() !== me && G.pre <= 0; glint.visible = seeBeam; beam.visible = spot.visible = seeBeam && opt.laser;
+  const seeBeam = !G.over && shooter() !== me && G.pre <= 0; glint.visible = seeBeam; beam.visible = spot.visible = seeBeam && opt.laser && G.P[shooter()].am !== false;
   if (seeBeam) { const p = G.P[shooter()], r = trace(shooter(), p.ay, p.ap), a = toWorld(me, ...r.a), b = toWorld(me, ...(r.c || r.b)); beam.geometry.setFromPoints([a, b]); spot.position.copy(b); glint.position.copy(a); glint.scale.setScalar(1 + Math.sin(clock * 9) * .35); }
-  if (!bot && net && (netT += dt) > (net.slow ? .16 : .06)) { netT = 0; const p = G.P[me], r = v => Math.round(v * 1e4) / 1e4; send({ t: 'st', n: G.n, x: r(p.x), d: r(p.d), yaw: r(p.yaw), ay: r(p.ay), ap: r(p.ap), stance: p.stance, fc: p.face || 1, tau: r(G.tau), moving: p.moving, nest: p.nest, hp: p.hp, armor: p.armor, sh: G.shots, rs: G.P[1 - me].rush, ib: p.inB, gh: p.ghostT > 0, sm: p.smokeT > 0 ? r(p.smokeX) : null, dc: p.decoy ? [r(p.decoy.x), r(p.decoy.yaw), p.decoy.stance] : null }); }
+  if (!bot && net && (netT += dt) > (net.slow ? .16 : .06)) { netT = 0; const p = G.P[me], r = v => Math.round(v * 1e4) / 1e4; send({ t: 'st', n: G.n, x: r(p.x), d: r(p.d), yaw: r(p.yaw), ay: r(p.ay), ap: r(p.ap), stance: p.stance, fc: p.face || 1, am: p.am !== false, tau: r(G.tau), moving: p.moving, nest: p.nest, hp: p.hp, armor: p.armor, sh: G.shots, rs: G.P[1 - me].rush, ib: p.inB, gh: p.ghostT > 0, sm: p.smokeT > 0 ? r(p.smokeX) : null, dc: p.decoy ? [r(p.decoy.x), r(p.decoy.yaw), p.decoy.stance] : null }); }
   if ((hudT += dt) > .1) { hudT = 0; hud(); }
 }
 function hud() {
@@ -808,8 +808,13 @@ function camera(dt) {
   if (!G) { menuA += dt * .05; cam.fov = 50; cam.position.set(-24 + Math.sin(menuA) * 3, 7, 9); cam.lookAt(12, -2, -14); snap = true; return; }
   const s = shooter(), p = G.P[me], g = sgn(me);
   if (s === me && !(G.over && G.loser === me)) {
-    snap = true; const w = p.act.steady ? [0, 0] : sway(clock), y = p.ay + w[0], a = p.ap + w[1] + recoil * .012;
-    cam.position.copy(toWorld(me, p.nx, EYE, SHOOT_D)); const f = G.pre > 0 ? FOVS[0] : FOVS[zoom]; cam.fov += (f - cam.fov) * Math.min(1, dt * 14);
+    snap = true; const w = p.act.steady ? [0, 0] : sway(clock); let y = p.ay + w[0], a = p.ap + w[1] + recoil * .012;
+    cam.position.copy(toWorld(me, p.nx, EYE, SHOOT_D));
+    if (ctl === 'hold') {
+      hv += ((hold ? 1 : 0) - hv) * (1 - Math.exp(-dt * (hold ? 24 : 32))); if (hv < .002) hv = 0;
+      const wide = 2 * Math.atan(Math.tan(.47) / cam.aspect) * 180 / Math.PI; cam.fov = Math.exp(Math.log(wide) * (1 - hv) + Math.log(HOLD_FOV) * hv); y *= hv; a = .012 * (1 - hv) + a * hv;
+      const on = !!hold && hv > .5 && myShot(); if ($('scope').hidden === on) $('scope').hidden = !on;
+    } else { const f = G.pre > 0 ? FOVS[0] : FOVS[zoom]; cam.fov += (f - cam.fov) * Math.min(1, dt * 14); }
     cl.set(Math.sin(y) * Math.cos(a) * g, Math.sin(a), -Math.cos(y) * Math.cos(a) * g).add(cam.position); cam.lookAt(cl);
     for (const w of walls[me]) fade(w, 1);
   } else {
@@ -822,15 +827,36 @@ function camera(dt) {
 function fade(w, o) { if (w.m.opacity === o) return; for (const m of [w.m, w.em]) { m.opacity = o; m.transparent = o < 1; m.alphaTest = m === w.m ? .5 * o : 0; m.needsUpdate = true; } }
 
 /* ---------- управление ---------- */
-function setZoom(z) { zoom = z; document.querySelectorAll('#zoom .btn').forEach(b => b.classList.toggle('sel', +b.dataset.z === z)); const on = G && !G.over && shooter() === me && G.pre <= 0; $('scope').hidden = !(on && z > 0); $('dot').hidden = !(on && z === 0); }
+function setZoom(z) { zoom = z; document.querySelectorAll('#zoom .btn').forEach(b => b.classList.toggle('sel', +b.dataset.z === z)); const on = ctl === 'btn' && G && !G.over && shooter() === me && G.pre <= 0; $('zoom').hidden = $('fire').hidden = ctl === 'hold'; $('scope').hidden = !(on && z > 0); $('dot').hidden = !(on && z === 0); }
 function stanceUI() { document.querySelectorAll('#st .btn').forEach(b => b.classList.toggle('sel', +b.dataset.s === (G.P[me].want ?? G.P[me].stance))); }
 document.querySelectorAll('#zoom .btn').forEach(b => b.onpointerdown = () => setZoom(+b.dataset.z));
 $('st').innerHTML = [...POSES.keys()].slice(3).concat([0, 1, 2]).map(i => `<button class="btn${i < 3 ? ' main' : ''}" data-s="${i}">${POSES[i].name}</button>`).join('');
 document.querySelectorAll('#st .btn').forEach(b => b.onpointerdown = () => { if (G && !G.over && !(G.P[me].forceT > 0)) { G.P[me].want = +b.dataset.s; stanceUI(); } });
 $('fire').onpointerdown = e => { e.preventDefault(); audio(); fire(me); };
 let drag = null, sens = 1;
+// «hold»: коснулся — приблизилось, отпустил — выстрел и общий вид; «btn»: прежнее управление с кнопкой
+let ctl = 'hold'; try { if (localStorage.getItem('sniper-ctl') === 'btn') ctl = 'btn'; } catch (e) { }
+const HOLD_FOV = 8, HOLD_GAIN = 1.7, TAP_MS = 250, BACK_MS = 70;
+let hold = null, hv = 0; const hd = new THREE.Vector3();
+const myShot = () => G && !G.over && shooter() === me && G.pre <= 0;
+const inCancel = (x, y) => { const q = $('cancel').getBoundingClientRect(); return x > q.left - 12 && x < q.right + 12 && y > q.top - 12 && y < q.bottom + 12; };
+function holdStart(x, y) {
+  if (ctl !== 'hold' || hold || !myShot() || G.shots < 1 || G.endIn >= 0) return; const p = G.P[me], g = sgn(me);
+  // прицел сразу смотрит туда, куда коснулся палец
+  audio(); cam.updateMatrixWorld(true); hd.set(x / W * 2 - 1, 1 - y / H * 2, .5).unproject(cam).sub(cam.position).normalize();
+  p.ay = clamp(Math.atan2(hd.x * g, -hd.z * g), -.95, .95); p.ap = clamp(Math.asin(hd.y), -.35, .3); p.am = true;
+  hold = { t: performance.now(), h: [] }; $('cancel').classList.toggle('up', y > H * .62); $('cancel').hidden = false; $('cancel').classList.remove('on');
+}
+function holdEnd(x, y, ok) {
+  const q = hold; if (!q) return; hold = null; const now = performance.now(), no = inCancel(x, y); $('cancel').hidden = true; if (!G) return; const p = G.P[me]; p.am = false;
+  if (!ok || !myShot() || now - q.t < TAP_MS) return; if (no) return say('Выстрел отменён', 1); if (G.cool > 0) return say('Перезарядка, рано', 1);
+  // палец дрожит, когда отрывается от экрана: берём точку, где прицел был мгновением раньше
+  for (let i = q.h.length; i--;) if (q.h[i][0] <= now - BACK_MS) { p.ay = q.h[i][1]; p.ap = q.h[i][2]; break; }
+  fire(me);
+}
+function holdDrop() { hold = null; $('cancel').hidden = true; if (G) G.P[me].am = false; }
 { const S = $('sens'), set = v => { S.value = v; sens = Math.pow(1.22, S.value - 5); }; let v = 5; try { v = +localStorage.getItem('sniper-sens') || 5; } catch (e) { } set(v); S.oninput = () => { set(S.value); try { localStorage.setItem('sniper-sens', S.value); } catch (e) { } }; }
-$('c').onpointerdown = e => { if (!drag) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { $('c').setPointerCapture(e.pointerId); } catch (_) { } } };
+$('c').onpointerdown = e => { if (!drag) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; holdStart(e.clientX, e.clientY); try { $('c').setPointerCapture(e.pointerId); } catch (_) { } } };
 $('c').onpointermove = e => {
   if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
   // планшет копит первые миллиметры движения и отдаёт их одним скачком: этот скачок пропускаем
@@ -838,23 +864,25 @@ $('c').onpointermove = e => {
   if (!G || G.over) return;
   if (shooter() !== me) { look.y += dx * 3.4 / Math.max(W, 600); look.h = clamp(look.h + dy * .012, 1.2, 8); return; }
   if (G.pre > 0) return;
-  const k = FOVS[zoom] * Math.PI / 180 / H * [1.3, 2.2, 2.6][zoom] * sens, p = G.P[me]; p.ay = clamp(p.ay + dx * k, -.95, .95); p.ap = clamp(p.ap - dy * k, -.35, .3);
+  if (ctl === 'hold' && !hold) { holdStart(e.clientX, e.clientY); return; }
+  const k = (ctl === 'hold' ? HOLD_FOV * HOLD_GAIN : FOVS[zoom] * [1.3, 2.2, 2.6][zoom]) * Math.PI / 180 / H * sens, p = G.P[me]; p.ay = clamp(p.ay + dx * k, -.95, .95); p.ap = clamp(p.ap - dy * k, -.35, .3);
+  if (hold) { hold.h.push([performance.now(), p.ay, p.ap]); if (hold.h.length > 40) hold.h.shift(); $('cancel').classList.toggle('on', inCancel(e.clientX, e.clientY)); }
 };
-$('c').onpointerup = $('c').onpointercancel = e => { if (drag && e.pointerId === drag.id) drag = null; };
+$('c').onpointerup = $('c').onpointercancel = e => { if (drag && e.pointerId === drag.id) { drag = null; holdEnd(e.clientX, e.clientY, e.type === 'pointerup'); } };
 const J = $('joy'); let jid = null;
 function moveKnob() { J.firstElementChild.style.transform = `translate(${joy.x * 46}px,${joy.y * 46}px)`; }
 function jm(e) { const r = J.getBoundingClientRect(); let x = (e.clientX - r.left - r.width / 2) / (r.width * .36), y = (e.clientY - r.top - r.height / 2) / (r.height * .36); const L = Math.hypot(x, y); if (L > 1) { x /= L; y /= L; } joy.x = x; joy.y = y; moveKnob(); }
 J.onpointerdown = e => { jid = e.pointerId; try { J.setPointerCapture(jid); } catch (_) { } jm(e); };
 J.onpointermove = e => { if (e.pointerId === jid) jm(e); };
 J.onpointerup = J.onpointercancel = e => { if (e.pointerId === jid) { jid = null; joy.x = joy.y = 0; moveKnob(); } };
-addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (e.target.tagName === 'INPUT') return; keys[k] = true; if (k === ' ' && G) { e.preventDefault(); if (!e.repeat) fire(me); } });
+addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (e.target.tagName === 'INPUT') return; keys[k] = true; if (k === ' ' && G) { e.preventDefault(); if (!e.repeat && ctl === 'btn') fire(me); } });
 addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
 for (const t of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(t, e => e.preventDefault());
 
 /* ---------- меню и связь ---------- */
 function show(id, title = 'Снайпер') { $('menu').hidden = false; for (const x of ['home', 'wait', 'end']) $(x).hidden = x !== id; $('ttl').textContent = title; $('stat').textContent = ''; }
 const stat = t => $('stat').textContent = t;
-function leave(msg) { if (net) { if (net.other) net.send({ t: 'bye' }); net.close(); } net = null; G = null; Music.stop(); bot = false; $('hud').hidden = $('scope').hidden = $('dot').hidden = true; show('home'); stat(msg || ''); }
+function leave(msg) { if (net) { if (net.other) net.send({ t: 'bye' }); net.close(); } net = null; holdDrop(); G = null; Music.stop(); bot = false; $('hud').hidden = $('scope').hidden = $('dot').hidden = true; show('home'); stat(msg || ''); }
 const newSeed = () => 1 + Math.floor(Math.random() * 1e9);
 let since = 0;
 function host() {
@@ -877,7 +905,7 @@ function rx(m) {
   if (!G || m.s !== G.seed) return; const en = 1 - me, P = G.P[en];
   if (m.t === 'st') {
     if (m.n > G.n) startTurn(m.n);
-    if (m.n === G.n) { P.net = m; P.hp = clamp(+m.hp || 0, 0, 100); P.armor = !!m.armor; if (m.rs && en !== shooter()) G.P[me].rush = true; P.ghostT = m.gh ? 1 : 0; P.inB = !!m.ib; P.face = m.fc < 0 ? -1 : 1; P.smokeT = typeof m.sm === 'number' ? 1 : 0; P.smokeX = +m.sm || 0; if (!Array.isArray(m.dc) || P.noDecoy) P.decoy = null; else if (!P.decoy) P.decoy = { x: +m.dc[0] || 0, yaw: +m.dc[1] || 0, stance: POSES[m.dc[2]] ? m.dc[2] : 0 }; else P.decoy.to = m.dc; if (en === shooter()) { if (m.sh >= 0 && m.sh !== G.shots && Date.now() - lastPick > 700) { G.shots = m.sh | 0; if (G.shots > 0) G.endIn = -1; } } if (en === shooter() && Math.abs(m.tau - G.tau) > .25) G.tau = +m.tau || 0; if (P.hp <= 0) finish(en); }
+    if (m.n === G.n) { P.net = m; P.hp = clamp(+m.hp || 0, 0, 100); P.armor = !!m.armor; if (m.rs && en !== shooter()) G.P[me].rush = true; P.ghostT = m.gh ? 1 : 0; P.inB = !!m.ib; P.face = m.fc < 0 ? -1 : 1; P.am = m.am !== false; P.smokeT = typeof m.sm === 'number' ? 1 : 0; P.smokeX = +m.sm || 0; if (!Array.isArray(m.dc) || P.noDecoy) P.decoy = null; else if (!P.decoy) P.decoy = { x: +m.dc[0] || 0, yaw: +m.dc[1] || 0, stance: POSES[m.dc[2]] ? m.dc[2] : 0 }; else P.decoy.to = m.dc; if (en === shooter()) { if (m.sh >= 0 && m.sh !== G.shots && Date.now() - lastPick > 700) { G.shots = m.sh | 0; if (G.shots > 0) G.endIn = -1; } } if (en === shooter() && Math.abs(m.tau - G.tau) > .25) G.tau = +m.tau || 0; if (P.hp <= 0) finish(en); }
   }
   if (m.t === 'items' && Array.isArray(m.l)) { if (m.n > G.n) startTurn(m.n); if (m.n === G.n && shooter() === me && !items.length) setItems(en, m.l.filter(i => ITEM[i.k])); }
   if (m.t === 'pick' && m.n === G.n && items[m.i] && !items[m.i].gone) { const hp = P.hp; pick(m.i, m.b); P.hp = hp; }
@@ -922,6 +950,9 @@ showMusic();
 function showGfx() { document.querySelectorAll('[data-g]').forEach(b => { const on = b.dataset.g === gfx; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); }); }
 document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { if (gfx === b.dataset.g) return; gfx = b.dataset.g; try { localStorage.setItem('sniper-gfx', gfx); } catch (e) { } sharp = 1; showGfx(); applyGfx(); W = 0; landOf = -1; if (!G) pickMap(choice); });
 showGfx();
+function showCtl() { document.querySelectorAll('[data-c]').forEach(b => { const on = b.dataset.c === ctl; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); }); }
+document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { ctl = b.dataset.c; try { localStorage.setItem('sniper-ctl', ctl); } catch (e) { } showCtl(); });
+showCtl();
 // рельеф считаем заранее, чтобы бой начинался без задержки
 setTimeout(() => Scenery.prepare(gfx === 'hi'), 1200);
 document.querySelectorAll('#maps button').forEach(b => b.onclick = () => pickMap(+b.dataset.m));
@@ -947,5 +978,5 @@ $('bShare').onclick = async () => {
 })();
 pickMap(choice);
 const h = location.hash.slice(1); if (/^\d{5}$/.test(h)) { $('inp').value = h; history.replaceState(null, '', location.pathname + location.search); join(h); }
-if (window.__test) window.__t = { POSES, poseMan, scene, renderer, dragon, raid, Music, get ac() { return ac; }, punch, hAt, isDark, get night() { return night; }, chooseHoles, get opt() { return opt; }, pick, decoys, smokes, setItems, beam, spot, spawnItems, stepOnly: step, get map() { return mapId; }, men, seenParts, seenCount, trace, get G() { return G; }, get me() { return me; }, get walls() { return walls; }, get items() { return items; }, fire, clear, eyeOf, setZoom };
+if (window.__test) window.__t = { get hold() { return hold; }, get hv() { return hv; }, cam, POSES, poseMan, scene, renderer, dragon, raid, Music, get ac() { return ac; }, punch, hAt, isDark, get night() { return night; }, chooseHoles, get opt() { return opt; }, pick, decoys, smokes, setItems, beam, spot, spawnItems, stepOnly: step, get map() { return mapId; }, men, seenParts, seenCount, trace, get G() { return G; }, get me() { return me; }, get walls() { return walls; }, get items() { return items; }, fire, clear, eyeOf, setZoom };
 requestAnimationFrame(frame);
