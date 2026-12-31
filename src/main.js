@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Net } from './net.js';
 import { Music } from './music.js';
+import { Scenery } from './scenery.js';
 
 const $ = id => document.getElementById(id);
 const GAP = 17, ROW = 3, LINE = 4.15, THICK = .18, HIDE = 8, RUSH = 2, HOLE = .3;
@@ -10,7 +11,7 @@ const DMG = { head: 60, torso: 35, leg: 20, arm: 15 };
 // Карты: gap и w — просветы и ширина стенок, h — высоты по кругу, move — стенки ездят
 const MAPS = [
   { name: 'Пляж', level: 'простая', xmax: 13, gap: [1.2, .8], w: [3.4, 1.6], h: [2.3, 2.3, 1.45], order: [0, 2, 1], sky: '#8fd3ee', fog: '#c4e6ee', far: 260, hemi: ['#ffffff', '#c9a877', 2.1], sun: ['#fff3d6', 2.8], ground: '#ecd59a', rock: '#cdb48a', water: '#2fa7b8', wy: -7, decor: 'palm', style: 'wood', wall: ['#b98a55', '#a87848', '#c79a63'] },
-  { name: 'Каньон', level: 'простая', xmax: 17, gap: [1.7, 1.7], w: [2.1, 2.2], h: [2.25, 1.42, .85], sky: '#e9b98a', fog: '#e3ae83', far: 210, hemi: ['#ffe6c8', '#6a4a44', 1.7], sun: ['#ffd9a0', 2.6], ground: '#c58f63', rock: '#a5674a', water: '#4f7f86', wy: -24, decor: 'mesa', style: 'brick', wall: ['#b9ab97', '#a8937c', '#b98768'] },
+  { name: 'Каньон', level: 'простая', xmax: 17, gap: [1.7, 1.7], w: [2.1, 2.2], h: [2.25, 1.42, .85], sky: '#e9b98a', fog: '#dcae84', far: 230, scenic: true, hemi: ['#ffe6c8', '#6a4a44', 1.7], sun: ['#ffd9a0', 2.6], ground: '#c58f63', rock: '#a5674a', water: '#4f7f86', wy: -21, decor: 'mesa', style: 'brick', wall: ['#b9ab97', '#a8937c', '#b98768'] },
   { name: 'Зима', level: 'средняя', xmax: 17, gap: [2.2, 1.8], w: [1.8, 1.7], h: [2.2, 1.35, .85], sky: '#c9d7e2', fog: '#d3dee6', far: 120, hemi: ['#eef5ff', '#8d9bb0', 2.1], sun: ['#fff1e0', 1.7], ground: '#eef3f7', rock: '#8794a3', water: '#7fa3b8', wy: -16, decor: 'pine', style: 'brick', cap: '#ffffff', snow: true, wall: ['#8b97a5', '#9a8f88', '#7f8fa3'] },
   { name: 'Логово дракона', level: 'сложная', note: 'дракон жжёт', xmax: 16.4, wx: 13.4, gap: [1.9, 1.5], w: [1.7, 1.5], h: [2.3, 1.45, 2.3], sky: '#b7cbe0', fog: '#c9d3d8', far: 190, cloth: ['#e0b11f', '#a3203a'], hemi: ['#ffffff', '#8a8f7a', 1.9], sun: ['#ffe2b0', 2.3], ground: '#8fae62', rock: '#9298a3', water: '#ff5a14', lava: true, wy: -13, decor: 'dragon', style: 'brick', dragon: true, burrow: 15.9, wall: ['#a9a89f', '#8d8c86', '#bdb7a3'] },
   { name: 'Завод', level: 'сложная', note: 'стенки ездят', xmax: 17, gap: [3.2, 1.2], w: [1.7, 1.2], h: [2.3, 1.45, 2.3], sky: '#b8b79f', fog: '#b5b39c', far: 150, hemi: ['#f2efdc', '#5b5a52', 1.7], sun: ['#ffe9b8', 2.1], ground: '#8b8b84', rock: '#6f6d68', water: '#59684a', wy: -14, decor: 'plant', style: 'metal', move: true, wall: ['#c2503a', '#2f7ea1', '#d39a2d'] },
@@ -75,7 +76,15 @@ let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true }); }
 catch (e) { fail('Этот браузер не показывает 3D. Откройте ссылку в Chrome или Safari, не внутри мессенджера.'); renderer = { shadowMap: {}, setPixelRatio() { }, setSize() { }, render() { } }; }
 $('c').addEventListener('webglcontextlost', e => { e.preventDefault(); fail('Графика остановилась. Обновите страницу.'); });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
+// Графика: «Красиво» или «Быстро», у каждого планшета своя
+let gfx = 'hi'; try { if (localStorage.getItem('sniper-gfx') === 'lo') gfx = 'lo'; } catch (e) { }
+let sharp = 1; const applyGfx = () => renderer.setPixelRatio(Math.min(devicePixelRatio || 1, gfx === 'hi' ? 1.75 : 1.1) * sharp); applyGfx();
+// если кадры идут реже 33 в секунду, понемногу снижаем чёткость картинки
+let slowT = 0, slowN = 0;
+function watchFps(ms) {
+  if (ms > 400 || document.hidden) { slowT = slowN = 0; return; } slowT += ms; slowN++;
+  if (slowT < 2500) return; const avg = slowT / slowN; slowT = slowN = 0; if (avg > 30 && sharp > .56) { sharp = Math.max(.55, sharp * .82); applyGfx(); W = 0; }
+}
 renderer.shadowMap.enabled = true;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color();
@@ -99,7 +108,6 @@ function windowsTex(r) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; return t;
 }
 const DECOR = {
-  mesa(g, r, rock) { for (let i = 0; i < 26; i++) { const h = 7 + r() * 20, m = new THREE.Mesh(new THREE.CylinderGeometry(3 + r() * 5, 7 + r() * 8, h, 7), rock); m.position.set(-95 + i * 7.6 + r() * 4, h / 2 - 1, GAP + 38 + r() * 30); m.rotation.y = r() * 3; g.add(m); } },
   palm(g, r, rock) {
     const tr = mat('#9a7347'), lf = mat('#3f9a4b', { side: THREE.DoubleSide, flatShading: true }), leaf = new THREE.ConeGeometry(.5, 3.4, 4); leaf.scale(1, 1, .25); leaf.translate(0, 1.7, 0);
     for (let i = 0; i < 20; i++) {
@@ -170,10 +178,16 @@ const DECOR = {
   },
 };
 function landscape() {
-  for (const o of land) { o.parent.remove(o); o.traverse(q => { if (q.geometry) q.geometry.dispose(); if (q.material) { const t = q.material.emissiveMap; if (t) t.dispose(); q.material.dispose(); } }); }
+  for (const o of land) { o.parent.remove(o); o.traverse(q => { if (q.geometry) q.geometry.dispose(); if (q.material) { const t = q.material.emissiveMap; if (t) t.dispose(); q.material.dispose(); } if (q.isInstancedMesh) q.dispose(); }); }
+  Scenery.clear(scene); renderer.toneMapping = THREE.NoToneMapping;
   land = []; snow = null; blink = []; burrowWin = []; night = 0; const m = M(), r = rng(7), rock = mat(m.rock, { flatShading: true }), sand = mat(m.ground, { flatShading: true });
   XMAX = m.xmax; scene.background.set(m.sky); scene.fog.color.set(m.fog); scene.fog.far = m.far; scene.fog.near = m.far * .27;
   hemi.color.set(m.hemi[0]); hemi.groundColor.set(m.hemi[1]); hemi.intensity = m.hemi[2]; sun.color.set(m.sun[0]); sun.intensity = m.sun[1];
+  if (m.scenic) {
+    land = Scenery.canyon({ scene, renderer, sides, hi: gfx === 'hi', GAP, wy: m.wy }); hemi.intensity = .35; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+    for (const l of land.slice(0, 2)) for (let i = -1; i < 2; i++) { const b = new THREE.Mesh(new THREE.CapsuleGeometry(.13, .5, 4, 10), mat('#8d7a55')); b.rotation.z = Math.PI / 2; b.position.set(i * .66, .13, GAP + .25); b.castShadow = b.receiveShadow = true; l.add(b); }
+    return;
+  }
   for (const side of sides) {
     const g = new THREE.Group(); side.add(g); land.push(g);
     const top = new THREE.PlaneGeometry(150, 60, 50, 20); top.rotateX(-Math.PI / 2);
@@ -573,7 +587,7 @@ function seenCount() {
   for (const m of man.meshes) swap(m, idMat[PARTS.indexOf(m.userData.part)]);
   man.petals.children.forEach(m => swap(m, idMat[0]));
   for (const w of walls[me]) { if (!w.idm) w.idm = new THREE.MeshBasicMaterial({ color: '#000', map: w.tex, alphaTest: .5, side: THREE.DoubleSide, fog: false }); for (const o of w.g.children) swap(o, o.material === w.m ? w.idm : blackMat); }
-  [man.gun, men[1 - me].root, decoys[0].root, decoys[1].root, smokes[0], smokes[1], beam, spot, glint, snow, dragon.g, dragon.zone, ...items.map(i => i.g), ...fx.map(f => f.m)].forEach(hide);
+  [man.gun, men[1 - me].root, decoys[0].root, decoys[1].root, smokes[0], smokes[1], beam, spot, glint, snow, dragon.g, dragon.zone, ...(M().scenic ? land : []), ...items.map(i => i.g), ...fx.map(f => f.m)].forEach(hide);
   const vis = man.root.visible; man.root.visible = true;
   eyeCam.position.copy(toWorld(1 - me, G.P[1 - me].nx, EYE, SHOOT_D)); eyeCam.lookAt(toWorld(me, p.x, hAt(p.x) + .95, p.d));
   renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(eyeRT); renderer.render(scene, eyeCam); renderer.readRenderTargetPixels(eyeRT, 0, 0, EYE_PX, EYE_PX, eyeBuf); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = true;
@@ -714,7 +728,7 @@ function botShoot(s, dt) {
 let W = 0, H = 0, last = performance.now(), netT = 0, hudT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(.05, (now - last) / 1000); last = now; step(dt); clock += dt;
+  watchFps(now - last); const dt = Math.min(.05, (now - last) / 1000); last = now; step(dt); clock += dt;
   if (innerWidth !== W || innerHeight !== H) { W = innerWidth; H = innerHeight; renderer.setSize(W, H, false); cam.aspect = W / H; }
   camera(dt); cam.updateProjectionMatrix(); renderer.render(scene, cam);
 }
@@ -723,7 +737,7 @@ function step(dt) {
   if (sayT > 0 && (sayT -= dt) <= 0) $('msg').classList.remove('on');
   recoil *= Math.exp(-dt * 6);
   if (snow) { const a = snow.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * (1.1 + i % 5 * .2); if (y < -4) y += 20; a.setY(i, y); a.setX(i, a.getX(i) + Math.sin(clock + i) * dt * .3); } a.needsUpdate = true; }
-  dragonStep(dt); chimes(dt); Music.dim(isDark());
+  Scenery.tick(clock); dragonStep(dt); chimes(dt); Music.dim(isDark());
   if (!G) { men.concat(decoys).forEach(m => m.root.visible = false); smokes.forEach(g => g.visible = false); beam.visible = spot.visible = glint.visible = false; return; }
   const s = shooter(), def = 1 - s, S = G.P[s], D = G.P[def];
   if (!G.over) {
@@ -890,6 +904,11 @@ function showMusic(save) { $('mvol').value = mus; Music.volume(musOn ? mus / 10 
 $('mvol').oninput = () => { mus = +$('mvol').value; musOn = true; showMusic(1); };
 $('mbtn').onclick = () => { if (musOn && mus > 0) musOn = false; else { musOn = true; if (!mus) mus = 6; } showMusic(1); };
 showMusic();
+function showGfx() { document.querySelectorAll('[data-g]').forEach(b => { const on = b.dataset.g === gfx; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); }); }
+document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { if (gfx === b.dataset.g) return; gfx = b.dataset.g; try { localStorage.setItem('sniper-gfx', gfx); } catch (e) { } sharp = 1; showGfx(); applyGfx(); W = 0; landOf = -1; if (!G) pickMap(choice); });
+showGfx();
+// рельеф считаем заранее, чтобы бой начинался без задержки
+setTimeout(() => Scenery.prepare(gfx === 'hi'), 1200);
 document.querySelectorAll('#maps button').forEach(b => b.onclick = () => pickMap(+b.dataset.m));
 $('bHost').onclick = host;
 $('bJoin').onclick = () => join($('inp').value.trim());
@@ -903,5 +922,5 @@ $('bShare').onclick = async () => {
 };
 pickMap(choice);
 const h = location.hash.slice(1); if (/^\d{5}$/.test(h)) { $('inp').value = h; history.replaceState(null, '', location.pathname + location.search); join(h); }
-if (window.__test) window.__t = { dragon, raid, Music, get ac() { return ac; }, punch, hAt, isDark, get night() { return night; }, chooseHoles, get opt() { return opt; }, pick, decoys, smokes, setItems, beam, spot, spawnItems, stepOnly: step, get map() { return mapId; }, men, seenParts, seenCount, trace, get G() { return G; }, get me() { return me; }, get walls() { return walls; }, get items() { return items; }, fire, clear, eyeOf, setZoom };
+if (window.__test) window.__t = { scene, renderer, dragon, raid, Music, get ac() { return ac; }, punch, hAt, isDark, get night() { return night; }, chooseHoles, get opt() { return opt; }, pick, decoys, smokes, setItems, beam, spot, spawnItems, stepOnly: step, get map() { return mapId; }, men, seenParts, seenCount, trace, get G() { return G; }, get me() { return me; }, get walls() { return walls; }, get items() { return items; }, fire, clear, eyeOf, setZoom };
 requestAnimationFrame(frame);
